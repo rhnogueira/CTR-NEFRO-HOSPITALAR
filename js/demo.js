@@ -19,9 +19,9 @@ export function demoData() {
       hda: 'PACIENTE ADMITIDO COM PNEUMONIA COMUNITÁRIA GRAVE, EVOLUINDO COM CHOQUE SÉPTICO E OLIGÚRIA EM 24H.',
       meds: 'MEROPENEM 1G 12/12H (AJUSTADO)\nNORADRENALINA EM DESMAME', alergias: 'NEGA',
       diagAtuais: 'Choque séptico foco pulmonar\nIRA KDIGO 3', diagPrevios: 'HAS\nDM2',
-      exames: [ex(-9, { ur: 98, cr: 2.4, na: 139, k: 5.2, hb: 11.2, leuc: 18400, pcr: 24 }), ex(-7, { ur: 162, cr: 4.8, na: 136, k: 6.1, bic: 16, hb: 10.4 }),
+      exames: [ex(-9, { ur: 98, cr: 2.4, na: 139, k: 5.2, hb: 11.2, leuc: 18400, pcr: 240 }), ex(-7, { ur: 162, cr: 4.8, na: 136, k: 6.1, bic: 16, hb: 10.4 }),
         ex(-5, { ur: 121, cr: 3.9, na: 137, k: 4.8, cai: 1.08, bic: 20, hb: 9.9 }), ex(-3, { ur: 139, cr: 4.4, na: 138, k: 5.0, cai: 1.12, p: 5.8, hb: 9.6 }),
-        ex(-1, { ur: 104, cr: 3.6, na: 137, k: 4.6, cai: 1.15, p: 5.1, mg: 2.0, hb: 9.4, leuc: 11200, pcr: 9.1 }), ex(0, { ur: 131, cr: 4.2, na: 136, k: 5.3, cai: 1.13, hb: 9.2 })],
+        ex(-1, { ur: 104, cr: 3.6, na: 137, k: 4.6, cai: 1.15, p: 5.1, mg: 2.0, hb: 9.4, leuc: 11200, pcr: 91 }), ex(0, { ur: 131, cr: 4.2, na: 136, k: 5.3, cai: 1.13, hb: 9.2 })],
       aval: {
         [dia(-1)]: { pas: 128, pad: 70, fc: 88, edema: '2+', resp: 'CN', dva: 'Em uso de DVA', diurese: ['Oligúria'], vol: 300, per: 24, bh: 1200, uf: 2000, queixas: ['Sem queixas'], evol: ['Mantém oligúria', 'Mantém escórias nitrogenadas elevadas'], cond: ['Programo HD conforme prescrição abaixo.'], autor: 'Dr. Exemplo (nefrologista)' },
       },

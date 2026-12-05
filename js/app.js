@@ -3,7 +3,7 @@ import * as C from './catalog.js';
 import {
   esc, hojeISO, somaDias, fmtD, fmtDm, diasEntre, agoraTxt, num, fmtN, up, semAcento, nomeBonito,
   datasExames, ultimo, statusEx, serie, tendencia, sessoesFeitas, prescAtivas, acessoAtivo, categoriaAuto, CAT_TXT,
-  textoPrescricao, resumoPresc, gerarEvolucao, gerarPassagem, gerarDocumento, lerTextoLaudo, acharNomeNoTexto,
+  textoPrescricao, resumoPresc, gerarEvolucao, gerarPassagem, gerarDocumento, lerTextoLaudo, acharNomeNoTexto, lerLaudoEstruturado, idadeDe,
 } from './util.js';
 import { NOME_APP, SUBTITULO, PERFIS_PADRAO } from './config.js';
 import { iniciarFundo } from './fundo.js';
@@ -61,10 +61,12 @@ function formPerfil(obrigatorio = false) {
 // Nome curto do hospital para o botão de troca
 // Escala de plantonistas de cada hospital
 const escalaHosp = () => (st.config.escalas || {})[st.hosp] || {};
-const hospCurto = h => (h.nome || h.sigla).replace(/^(Hospital Municipal|Complexo Hospitalar|Hospital)\s+/i, '');
+const CURTO = { hmsb: 'São Benedito', chjc: 'Jardim Cuiabá', hmc: 'HMC' };
+const hospCurto = h => h.curto || CURTO[h.id] || (h.nome || h.sigla).replace(/^(Hospital Municipal|Complexo Hospitalar|Hospital)\s+/i, '');
 export const HOSPITAIS_PADRAO = [
-  { id: 'hmsb', sigla: 'HMSB', nome: 'Hospital Municipal São Benedito' },
-  { id: 'chjc', sigla: 'CHJC', nome: 'Complexo Hospitalar Jardim Cuiabá' },
+  { id: 'hmsb', sigla: 'HMSB', nome: 'Hospital Municipal São Benedito', curto: 'São Benedito' },
+  { id: 'chjc', sigla: 'CHJC', nome: 'Complexo Hospitalar Jardim Cuiabá', curto: 'Jardim Cuiabá' },
+  { id: 'hmc', sigla: 'HMC', nome: 'Hospital Municipal de Cuiabá', curto: 'HMC' },
 ];
 const hospital = () => (st.config.hospitais || []).find(h => h.id === st.hosp) || (st.config.hospitais || [])[0] || HOSPITAIS_PADRAO[0];
 const pac = () => st.pacientes.find(p => p.id === st.pid);
@@ -124,15 +126,14 @@ async function start() {
     if (!st._w) st._w = S.watch((ps, cfg, pend) => {
       const antes = st.pacientes;
       st.pacientes = ps; st.config = cfg || {}; st.pend = pend;
-      // Primeiro acesso ao banco: cria o hospital padrão
-      // Hospitais padrão: cria no primeiro acesso e troca a lista antiga (só HMC) pela atual
+      // Hospitais padrão: acrescenta no banco os que ainda não existem (primeiro acesso ou hospital novo)
       const hs = st.config.hospitais || [];
-      if (S.configCarregada() && !st._semeado && (!hs.length || (hs.length === 1 && hs[0].id === 'hmc'))) {
-        st._semeado = true;
-        for (const p of ps) if (!p.hosp || p.hosp === 'hmc') S.savePaciente({ ...p, hosp: 'hmsb' });
-        S.saveConfig({ hospitais: HOSPITAIS_PADRAO }); return;
-      }
+      const faltam = HOSPITAIS_PADRAO.filter(h => !hs.some(x => x.id === h.id));
+      if (S.configCarregada() && !st._semeado && faltam.length) { st._semeado = true; S.saveConfig({ hospitais: [...hs, ...faltam] }); return; }
       if (!(st.config.hospitais || []).some(h => h.id === st.hosp) && st.config.hospitais?.length) st.hosp = st.config.hospitais[0].id;
+      // Lista de hospitais mudou (chegou do banco depois de a tela abrir): refaz o topo com os botões certos
+      const sig = (st.config.hospitais || []).map(h => h.id + h.nome).join('|');
+      if ($('.shell') && st._hsig !== sig) { montarShell(); render(); return; }
       if (!$('.shell')) { montarShell(); route(); if (S.getMode() === 'firebase' && S.configCarregada() && (!perfil().nome || !perfil().crm)) formPerfil(true); return; }
       if (S.getMode() === 'firebase' && S.configCarregada() && !st._perfilPedido && (!perfil().nome || !perfil().crm) && !$('#fperf')) { st._perfilPedido = true; formPerfil(true); }
       // Mudança feita por mim neste aparelho: não redesenha (preserva o que está sendo digitado)
@@ -178,6 +179,7 @@ const FERR = [
   ['antigos', 'Pacientes antigos', I.relogio, '#/antigos'], ['mais', 'Mais', I.mais, '#/mais'],
 ];
 function montarShell() {
+  st._hsig = (st.config.hospitais || []).map(h => h.id + h.nome).join('|');
   app.innerHTML = `<div class="shell ${st.recolhido ? 'recolhido' : ''}">
     <aside class="side">
       <a class="marca" href="#/"><img src="assets/logo-ctr.png" alt=""><span><b>${esc(NOME_APP)}</b><small>${esc(SUBTITULO)}</small></span></a>
@@ -888,12 +890,16 @@ function vImportar(v) {
     return;
   }
   const interpretar = (texto, origem) => {
-    const vals = lerTextoLaudo(texto);
-    const dm = texto.match(/(?:coleta|data)[^\d]{0,20}(\d{2})\/(\d{2})\/(\d{4})/i) || texto.match(/(\d{2})\/(\d{2})\/(\d{4})/);
-    const data = dm ? `${dm[3]}-${dm[2]}-${dm[1]}` : $('#dref').value;
-    const pid = $('#pimp').value || acharNomeNoTexto(texto, ativosHosp())?.id || '';
-    if (!Object.keys(vals).length) return toast('Nenhum exame reconhecido. Confira o texto.');
-    revisarImport(vals, data, pid, origem);
+    // 1) laudo em blocos (Laborsan e similares): identificação + exames por data de coleta + histórico
+    const L = lerLaudoEstruturado(texto);
+    if (!Object.keys(L.porData).length) {
+      // 2) texto livre / formato curto
+      const vals = lerTextoLaudo(texto);
+      if (!Object.keys(vals).length) return toast('Nenhum exame reconhecido. Confira o texto.');
+      const dm = texto.match(/(?:coleta|data)[^\d]{0,20}(\d{2})\/(\d{2})\/(\d{4})/i) || texto.match(/(\d{2})\/(\d{2})\/(\d{4})/);
+      L.porData = { [dm ? `${dm[3]}-${dm[2]}-${dm[1]}` : $('#dref').value]: vals };
+    }
+    revisarImport(L, texto, $('#pimp').value, origem);
   };
   $('#interp').onclick = () => interpretar($('#txl').value, 'texto');
   $('#pdf').onchange = async e => {
@@ -902,20 +908,60 @@ function vImportar(v) {
     e.target.value = '';
   };
 }
-function revisarImport(vals, data, pid, origem) {
+function revisarImport(L, texto, pidEscolhido, origem) {
+  const P = L.paciente || {};
+  const todos = st.pacientes.filter(p => C.ATIVOS.includes(p.status || 'acomp'));
+  // paciente já cadastrado? (prontuário, nome igual ou nome no texto)
+  const achado = pidEscolhido ? S.getPaciente(pidEscolhido)
+    : (P.prontuario && todos.find(p => p.prontuario && String(p.prontuario) === String(P.prontuario)))
+      || (P.nome && todos.find(p => semAcento(p.nome) === semAcento(P.nome)))
+      || (!P.nome && acharNomeNoTexto(texto, todos)) || null;
+  const hs = st.config.hospitais || [];
+  const hospLaudo = P.unidade ? hs.find(h => semAcento(P.unidade).includes(semAcento(h.nome))) : null;
+  const datas = Object.keys(L.porData).sort().reverse();
+  const nEx = datas.reduce((t, d) => t + Object.keys(L.porData[d]).length, 0);
+  const opt = p => `<option value="${p.id}" ${achado && p.id === achado.id ? 'selected' : ''}>${esc(p.nome)}${p.leito ? ' - leito ' + esc(p.leito) : ''} (${esc((hs.find(h => h.id === (p.hosp || 'hmsb')) || {}).sigla || '')})</option>`;
   openModal({
-    title: `Conferir exames (${origem})`, largo: true,
-    body: `<div class="g2"><div class="f"><label>Paciente</label><select id="rp"><option value="">Escolha...</option>${ordenados(ativosHosp()).map(p => `<option value="${p.id}" ${p.id === pid ? 'selected' : ''}>${esc(p.leito ? p.leito + ' - ' : '')}${esc(p.nome)}</option>`).join('')}</select></div>
-      <div class="f"><label>Data da coleta</label><input type="date" id="rd" value="${data}"></div></div>
-      ${!pid ? '<div class="notice">Não achei o nome do paciente no laudo. Escolha acima.</div>' : ''}
-      <div class="gex rev">${C.EXAMES.filter(e => vals[e.k] != null).map(e => `<div class="f ${statusEx(e.k, vals[e.k])}"><label>${esc(e.n)}</label><input data-k="${e.k}" inputmode="decimal" value="${fmtN(vals[e.k], 4)}"></div>`).join('')}</div>
-      <div class="muted tiny">Confira cada valor com o laudo antes de salvar. Apague o campo para descartar.</div>`,
-    foot: `<button class="btn ghost" data-close>Cancelar</button><button class="btn" id="okimp">${I.check}Salvar exames</button>`,
-    onMount: m => $('#okimp', m).onclick = () => {
-      const p = S.getPaciente($('#rp', m).value); if (!p) return toast('Escolha o paciente');
-      const d = $('#rd', m).value; const r = { ...(p.exames?.[d] || {}) };
-      $$('[data-k]', m).forEach(i => { const n = num(i.value); if (n != null) r[i.dataset.k] = n; });
-      p.exames = { ...(p.exames || {}), [d]: r }; salvar(p); closeModal(); toast(`Exames salvos em ${p.nome}`); location.hash = `#/p/${p.id}/hoje`;
+    title: `Conferir laudo (${origem})`, largo: true,
+    body: `<div class="notice ${achado ? 'ok' : ''}">${achado ? `Paciente já cadastrado: <b>${esc(achado.nome)}</b>. Os exames vão para a ficha dele.` : P.nome ? `Paciente novo: o cadastro será criado com a identificação do laudo.` : 'Não achei o paciente no laudo. Escolha abaixo ou cadastre.'}</div>
+      <div class="f"><label>Paciente</label><select id="rp"><option value="__novo" ${achado ? '' : 'selected'}>+ Cadastrar paciente novo com os dados do laudo</option>${ordenados(todos).map(opt).join('')}</select></div>
+      <form class="fg ${achado ? 'hidden' : ''}" id="fnovo">
+        ${inp('nome', 'Nome completo *', P.nome, { cls: 'full', attrs: 'autocapitalize="characters"' })}
+        ${inp('prontuario', 'Prontuário', P.prontuario)}${inp('nascimento', 'Nascimento', P.nascimento, { type: 'date' })}
+        ${inp('idade', 'Idade', P.idade ?? idadeDe(P.nascimento), { dec: true })}${sel('sexo', 'Sexo', [['M', 'Masculino'], ['F', 'Feminino']], P.sexo || 'M')}
+        ${sel('hosp', 'Hospital *', hs.map(h => [h.id, h.nome]), (hospLaudo || hospital()).id, { cls: 'full' })}
+        <div class="f"><label>Setor *</label><input name="setor" list="setores3" value="${esc(P.setor || '')}"></div>${inp('leito', 'Leito', '')}
+        ${inp('admissao', 'Admissão hospitalar', P.admissao || hojeISO(), { type: 'date' })}${ta('diagAtuais', 'Diagnóstico / motivo do parecer', '', { rows: 2 })}
+        <datalist id="setores3">${C.SETORES.map(s => `<option value="${esc(s)}">`).join('')}</datalist></form>
+      <h3 style="margin:6px 0 0;font:600 1.15rem var(--serif)">${nEx} resultado(s) em ${datas.length} data(s)</h3>
+      ${datas.map((d, i) => `<div class="rev-d" data-d="${d}"><div class="row"><b class="small">Coleta</b><input type="date" class="rdt" value="${d}" style="max-width:180px"><span class="muted tiny">${i === 0 ? 'laudo atual' : 'histórico do laudo'}</span></div>
+        <div class="gex rev">${C.EXAMES.filter(e => L.porData[d][e.k] != null).map(e => `<div class="f ${statusEx(e.k, L.porData[d][e.k])}"><label>${esc(e.s)}</label><input data-k="${e.k}" inputmode="decimal" value="${fmtN(L.porData[d][e.k], 4)}"></div>`).join('')}</div></div>`).join('')}
+      <div class="muted tiny">Confira os valores com o laudo antes de salvar. Apague um campo para descartar o valor.</div>`,
+    foot: `<button class="btn ghost" data-close>Cancelar</button><button class="btn" id="okimp">${I.check}Salvar</button>`,
+    onMount: m => {
+      $('#rp', m).onchange = e => $('#fnovo', m).classList.toggle('hidden', e.target.value !== '__novo');
+      $('#okimp', m).onclick = () => {
+        let p;
+        if ($('#rp', m).value === '__novo') {
+          const d = lerForm($('#fnovo', m));
+          if (!d.nome) return toast('Informe o nome do paciente');
+          if (!d.setor) return toast('Informe o setor');
+          d.nome = up(d.nome);
+          p = { ...d, status: 'acomp', categoria: 'sem', exames: {}, aval: {}, prescricoes: [], sessoes: [], acessos: [], evolucoes: [], sorologias: {}, hist: [], aval1: hojeISO(), novoParecer: hojeISO(), criadoEm: new Date().toISOString() };
+        } else p = S.getPaciente($('#rp', m).value);
+        if (!p) return toast('Escolha o paciente');
+        const ex = { ...(p.exames || {}) };
+        $$('.rev-d', m).forEach(bl => {
+          const d = $('.rdt', bl).value; if (!d) return;
+          const r = { ...(ex[d] || {}) };
+          $$('[data-k]', bl).forEach(i => { const n = num(i.value); if (n != null) r[i.dataset.k] = n; });
+          if (Object.keys(r).length) ex[d] = r;
+        });
+        p.exames = ex;
+        const id = salvar(p);
+        if (p.hosp && p.hosp !== st.hosp) { st.hosp = p.hosp; lsSet('hosp', st.hosp); montarShell(); }
+        closeModal(); toast(`Laudo salvo em ${p.nome}`); location.hash = `#/p/${id}/hoje`;
+      };
     },
   });
 }

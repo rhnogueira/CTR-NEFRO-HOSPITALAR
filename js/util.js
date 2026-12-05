@@ -225,3 +225,90 @@ export function acharNomeNoTexto(texto, pacientes) {
   }
   return nota >= 0.6 ? melhor : null;
 }
+
+// ---------------- Laudo estruturado (Laborsan e similares) ----------------
+// Formato em blocos: título do exame numa linha, "Resultado: X" nas seguintes, "Coletado em (dd/mm/aaaa hh:mm)".
+// Também lê a tabela "Evolução do paciente" (resultados anteriores com data) e o cabeçalho de identificação.
+const TITULOS = [
+  ['calcio ionizado', 'cai'], ['calcio ionico', 'cai'], ['calcio', 'ca'], ['albumina', 'alb'], ['cloreto', 'cl'],
+  ['creatina quinase', 'cpk'], ['cpk', 'cpk'], ['creatinina', 'cr'], ['fosforo', 'p'], ['magnesio', 'mg'], ['potassio', 'k'],
+  ['proteina c reativa', 'pcr'], ['sodio', 'na'], ['aspartato aminotransferase', 'tgo'], ['tgo', 'tgo'],
+  ['alanina aminotransferase', 'tgp'], ['tgp', 'tgp'], ['ureia', 'ur'], ['lactato', 'lac'], ['bicarbonato', 'bic'],
+  ['troponina', 'tropo'], ['procalcitonina', 'pct'], ['gasometria', 'GASO'], ['hemograma', 'HEMO'],
+  ['tempo de atividade de protrombina', 'TAP'], ['tempo de protrombina', 'TAP'],
+];
+// rótulos curtos da tabela "Evolução do paciente"
+const HIST = { creatinina: 'cr', cr: 'cr', k: 'k', potassio: 'k', na: 'na', sodio: 'na', pcr: 'pcr', tgo: 'tgo', tgp: 'tgp', ureia: 'ur', ur: 'ur',
+  hb: 'hb', ht: 'ht', leuco: 'leuc', leuc: 'leuc', plaqt: 'plaq', plaq: 'plaq', ca: 'ca', mg: 'mg', p: 'p', fosforo: 'p', alb: 'alb', cl: 'cl', cpk: 'cpk', ck: 'cpk', lactato: 'lac' };
+const ISO = s => { const m = String(s).match(/(\d{2})\/(\d{2})\/(\d{4})/); return m ? `${m[3]}-${m[2]}-${m[1]}` : null; };
+const primeiroNum = s => { const m = String(s).match(/-?\s?\d{1,3}(?:\.\d{3})+(?:,\d+)?|-?\s?\d+(?:[.,]\d+)?/); return m ? num(m[0].replace(/\s/g, '')) : null; };
+function ajusta(k, v, linha) {
+  if (v == null) return null;
+  if (k === 'plaq' && v > 2000) return Math.round(v / 1000);
+  if (k === 'pcr' && /mg\/dl/i.test(linha || '')) return +(v * 10).toFixed(2); // PCR guardada em mg/L
+  return v;
+}
+export function lerLaudoEstruturado(texto) {
+  const T = String(texto || '');
+  const g = re => (T.match(re) || [])[1]?.trim() || '';
+  const pac = {
+    nome: g(/Paciente:\s*(.+?)\s{2,}Prontu/i) || g(/Paciente:\s*([^\n]+?)\s*(?:Prontu|\n)/i),
+    prontuario: g(/Prontu[áa]rio:\s*(\d+)/i),
+    nascimento: ISO(g(/Nascimento:\s*(\d{2}\/\d{2}\/\d{4})/i)),
+    idade: num(g(/Idade:\s*(\d+)/i)),
+    sexo: (g(/Sexo:\s*([MF])/i) || '').toUpperCase(),
+    setor: g(/Cl[íi]nica:\s*([^\n]+)/i).replace(/\s{2,}.*/, ''),
+    admissao: ISO(g(/Data Atendimento:\s*(\d{2}\/\d{2}\/\d{4})/i)),
+    unidade: g(/Realizado na unidade:\s*([^.\n]+)/i),
+  };
+  const porData = {}, hist = {};
+  const poe = (d, k, v) => { if (!d || v == null || isNaN(v)) return; (porData[d] ??= {})[k] = v; };
+  let atual = null, pend = {}, hDatas = null;
+  for (const bruta of T.split('\n')) {
+    const l = bruta.trim(); if (!l) continue;
+    const s = semAcento(l);
+    // fim do bloco: data da coleta
+    const col = l.match(/Coletado em\s*\(?(\d{2}\/\d{2}\/\d{4})/i);
+    if (col) { const d = ISO(col[1]); for (const [k, v] of Object.entries(pend)) poe(d, k, v); pend = {}; continue; }
+    // tabela de evolução
+    if (/^data\s+\d{2}\/\d{2}\/\d{4}/i.test(l)) { hDatas = [...l.matchAll(/(\d{2}\/\d{2}\/\d{4})/g)].map(m => ISO(m[1])); continue; }
+    if (hDatas) {
+      const m = l.match(/^([A-Za-zÀ-ú]+)\s+(.+)$/);
+      if (m && HIST[semAcento(m[1])]) {
+        const vals = m[2].trim().split(/\s{2,}|\s(?=\d)/).map(x => num(x)).filter(v => v != null);
+        if (vals.length === hDatas.length) { const k = HIST[semAcento(m[1])]; vals.forEach((v, i) => { (hist[hDatas[i]] ??= {})[k] = ajusta(k, v); }); continue; }
+      }
+      if (/^\d{2}:\d{2}/.test(l) || /^numero pedido/i.test(s)) continue;
+    }
+    // título de bloco (linha toda em maiúsculas, sem números)
+    if (l === l.toUpperCase() && /[A-ZÀ-Ú]{3}/.test(l) && !/\d/.test(l) && !/:/.test(l)) {
+      const t = TITULOS.find(([n]) => s.startsWith(n));
+      if (t) { atual = t[1]; hDatas = null; continue; }
+      if (!/^(serie|evolucao|obs)/.test(s)) { if (s.length > 3 && !/^(mielocitos|metamielocitos|promielocitos|linfocitos|bastonetes|segmentados|eosinofilos|basofilos|monocitos|eritrocitos|vcm|hcm|chcm|rdw)/.test(s)) atual = s.length < 60 && !/hospital|laborsan|unidades/.test(s) ? 'OUTRO' : atual; }
+    }
+    if (!atual) continue;
+    if (atual === 'GASO') {
+      let m;
+      if ((m = s.match(/^ph\s*:\s*([\d.,]+)/))) pend.ph = num(m[1]);
+      else if ((m = s.match(/^pco2\s*:\s*([\d.,]+)/))) pend.pco2 = num(m[1]);
+      else if ((m = s.match(/^hco3\s*:\s*([\d.,]+)/))) pend.bic = num(m[1]);
+      else if ((m = s.match(/^lactato\s*:\s*([\d.,]+)/))) pend.lac = num(m[1]);
+      continue;
+    }
+    if (atual === 'HEMO') {
+      const m = l.match(/^(HEMOGLOBINA|HEMAT[ÓO]CRITO|LEUC[ÓO]CITOS|Plaquetas:?)\s+(.+)/i);
+      if (m) { const k = { hemoglobina: 'hb', hematocrito: 'ht', leucocitos: 'leuc', plaquetas: 'plaq' }[semAcento(m[1]).replace(':', '')]; pend[k] = ajusta(k, primeiroNum(m[2])); }
+      continue;
+    }
+    if (atual === 'TAP') { const m = s.match(/^(?:rni|inr)\s*:\s*([\d.,]+)/); if (m) pend.inr = num(m[1]); continue; }
+    if (atual === 'OUTRO') continue;
+    if (/resultado/i.test(l) && pend[atual] == null) pend[atual] = ajusta(atual, primeiroNum(l.replace(/resultado\s*:?/i, ' ')), l);
+  }
+  // histórico só completa o que o laudo atual não trouxe naquela data
+  for (const [d, o] of Object.entries(hist)) for (const [k, v] of Object.entries(o)) if (porData[d]?.[k] == null) poe(d, k, v);
+  return { paciente: pac, porData };
+}
+export function idadeDe(nasc) {
+  if (!nasc) return null; const n = new Date(nasc + 'T12:00:00'), h = new Date();
+  let a = h.getFullYear() - n.getFullYear(); if (h.getMonth() < n.getMonth() || (h.getMonth() === n.getMonth() && h.getDate() < n.getDate())) a--; return a;
+}
