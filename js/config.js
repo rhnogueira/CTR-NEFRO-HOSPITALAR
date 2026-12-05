@@ -11,7 +11,14 @@
 // 4. Adicione um app Web (</>) e cole o objeto firebaseConfig abaixo no lugar do null
 // ==========================================================================
 
-export const firebaseConfig = null;
+export const firebaseConfig = {
+  apiKey: "AIzaSyCxSdGlX44ysi4F3qbjsCjoOUzl4BRRD9g",
+  authDomain: "ctr-nefro-hospitalar.firebaseapp.com",
+  projectId: "ctr-nefro-hospitalar",
+  storageBucket: "ctr-nefro-hospitalar.firebasestorage.app",
+  messagingSenderId: "1074954288812",
+  appId: "1:1074954288812:web:e13b71a501e0459215a909"
+};
 
 export const NOME_APP = 'Nefrologia Hospitalar';
 export const SUBTITULO = 'CTR - Cuiabá';

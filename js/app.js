@@ -85,6 +85,8 @@ async function start() {
     if (!st._w) st._w = S.watch((ps, cfg, pend) => {
       const antes = st.pacientes;
       st.pacientes = ps; st.config = cfg || {}; st.pend = pend;
+      // Primeiro acesso ao banco: cria o hospital padrão
+      if (!st.config.hospitais?.length && !st._semeado && S.configCarregada()) { st._semeado = true; S.saveConfig({ hospitais: [{ id: 'hmc', sigla: 'HMC', nome: 'Hospital Municipal de Cuiabá' }] }); return; }
       if (!(st.config.hospitais || []).some(h => h.id === st.hosp) && st.config.hospitais?.length) st.hosp = st.config.hospitais[0].id;
       if (!$('.shell')) { montarShell(); route(); return; }
       // Mudança feita por mim neste aparelho: não redesenha (preserva o que está sendo digitado)

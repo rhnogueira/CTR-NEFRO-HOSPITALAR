@@ -10,6 +10,8 @@ const FB_VER = '10.12.2';
 const LS = 'nefrohosp_v1';
 let mode = 'local', fb = null;
 let cache = { pacientes: {}, config: {} };
+let cfgOk = false;
+export const configCarregada = () => mode !== 'firebase' || cfgOk;
 const ouvintes = new Set();
 
 export const getMode = () => mode;
@@ -60,7 +62,7 @@ export function watch(cb) {
       snap.forEach(d => { cache.pacientes[d.id] = { ...d.data(), id: d.id }; });
       avisa(snap.metadata.hasPendingWrites);
     }, falha));
-    unsubFb.push(f.onSnapshot(f.doc(db, 'config', 'geral'), snap => { cache.config = snap.exists() ? snap.data() : {}; avisa(); }, falha));
+    unsubFb.push(f.onSnapshot(f.doc(db, 'config', 'geral'), snap => { cache.config = snap.exists() ? snap.data() : {}; cfgOk = true; avisa(); }, falha));
   } else setTimeout(() => cb(Object.values(cache.pacientes), cache.config, false), 0);
   return () => { ouvintes.delete(cb); if (!ouvintes.size) { unsubFb.forEach(u => u()); unsubFb = []; } };
 }
