@@ -289,7 +289,7 @@ function vLista(v) {
   $$('[data-o]', v).forEach(b => b.onclick = () => { st.ordem = b.dataset.o; lsSet('ordem', st.ordem); render(); });
   const qi = $('#q'); qi.oninput = () => { st.busca = qi.value; const L = ordenados(base.filter(f).filter(p => { const s = semAcento(st.busca); return !s || semAcento(`${p.nome} ${p.leito} ${p.setor}`).includes(s); })); $('#lst').innerHTML = listaHTML(L); };
   const lp = $('#limpar'); if (lp) lp.onclick = () => { st.filtro = 'todos'; st.busca = ''; render(); };
-  $('#novo').onclick = () => formPaciente();
+  $('#novo').onclick = () => novoPaciente();
 }
 function listaHTML(lista) {
   if (!lista.length) return `<div class="vazio">Nenhum paciente neste filtro.</div>`;
@@ -867,7 +867,7 @@ function vImportar(v) {
   v.innerHTML = `<div class="pg narrow"><div class="pg-h"><h1 class="ttl">Importar - ${esc(hospital().sigla)}</h1></div>
     <div class="chips"><a class="ch ${aba === 'exames' ? 'on' : ''}" href="#/importar">Importar exames</a><a class="ch ${aba === 'pacientes' ? 'on' : ''}" href="#/importar/pacientes">Importar pacientes</a></div>
     ${aba === 'exames' ? `<section class="card"><h3>Enviar exames</h3>
-      <label class="drop"><input type="file" id="pdf" accept="application/pdf,.pdf" hidden>${I.doc}<b>Selecionar PDF do laudo</b><small>Laudos digitais (texto selecionável)</small></label>
+      <label class="drop"><input type="file" id="pdf" accept="application/pdf,.pdf" multiple hidden>${I.doc}<b>Selecionar PDF do laudo</b><small>Laudos digitais (texto selecionável)</small></label>
       <textarea id="txl" rows="7" placeholder="...ou cole aqui o texto do laudo, da página do portal ou do sistema. Também aceita o formato curto: UR 98 / CR 2,4 / K 5,1"></textarea>
       <div class="g2"><div class="f"><label>Data de referência (texto sem data)</label><input type="date" id="dref" value="${hojeISO()}"></div>
       <div class="f"><label>Paciente</label><select id="pimp"><option value="">Detectar pelo nome no laudo</option>${ordenados(ativosHosp()).map(p => `<option value="${p.id}">${esc(p.leito ? p.leito + ' - ' : '')}${esc(p.nome)}</option>`).join('')}</select></div></div>
@@ -902,12 +902,117 @@ function vImportar(v) {
     revisarImport(L, texto, $('#pimp').value, origem);
   };
   $('#interp').onclick = () => interpretar($('#txl').value, 'texto');
-  $('#pdf').onchange = async e => {
-    const f = e.target.files[0]; if (!f) return; toast('Lendo PDF...');
-    try { const t = await lerPdf(f); $('#txl').value = t; interpretar(t, 'PDF'); } catch (er) { toast('Não foi possível ler o PDF: ' + er.message); }
-    e.target.value = '';
-  };
+  $('#pdf').onchange = e => { const fs = [...e.target.files]; e.target.value = ''; importarPdfs(fs, $('#pimp').value); };
 }
+// ---------------- Cadastro pelo PDF do laudo ----------------
+// Acha o paciente já cadastrado (prontuário ou nome); senão, é paciente novo.
+function acharPaciente(P, texto) {
+  const todos = st.pacientes.filter(p => C.ATIVOS.includes(p.status || 'acomp'));
+  return (P.prontuario && todos.find(p => p.prontuario && String(p.prontuario) === String(P.prontuario)))
+    || (P.nome && todos.find(p => semAcento(p.nome) === semAcento(P.nome)))
+    || (!P.nome && texto && acharNomeNoTexto(texto, todos)) || null;
+}
+const hospDoLaudo = P => { const hs = st.config.hospitais || []; return (P.unidade && hs.find(h => semAcento(P.unidade).includes(semAcento(h.nome)))) || hospital(); };
+function lerLaudoCompleto(texto) {
+  const L = lerLaudoEstruturado(texto);
+  if (!Object.keys(L.porData).length) {
+    const vals = lerTextoLaudo(texto);
+    if (Object.keys(vals).length) {
+      const dm = texto.match(/(?:coleta|data)[^\d]{0,20}(\d{2})\/(\d{2})\/(\d{4})/i) || texto.match(/(\d{2})\/(\d{2})\/(\d{4})/);
+      L.porData = { [dm ? `${dm[3]}-${dm[2]}-${dm[1]}` : hojeISO()]: vals };
+    }
+  }
+  return L;
+}
+function novoPacienteDe(d) {
+  return { nome: up(d.nome), prontuario: d.prontuario || '', nascimento: d.nascimento || '', idade: d.idade ?? idadeDe(d.nascimento), sexo: d.sexo || 'M',
+    hosp: d.hosp, setor: d.setor || 'Sem setor', leito: d.leito || '', admissao: d.admissao || hojeISO(), diagAtuais: d.diagAtuais || '',
+    status: 'acomp', categoria: 'sem', exames: {}, aval: {}, prescricoes: [], sessoes: [], acessos: [], evolucoes: [], sorologias: {}, hist: [],
+    aval1: hojeISO(), novoParecer: hojeISO(), criadoEm: new Date().toISOString() };
+}
+function juntarExames(p, porData) {
+  const ex = { ...(p.exames || {}) };
+  for (const [d, o] of Object.entries(porData)) ex[d] = { ...(ex[d] || {}), ...o };
+  p.exames = ex;
+}
+// Botão "+ Paciente": o PDF do laudo é o caminho principal; manual fica como alternativa
+function novoPaciente() {
+  openModal({
+    title: 'Novo paciente',
+    body: `<label class="drop grande"><input type="file" id="pdfnovo" accept="application/pdf,.pdf" multiple hidden>${I.doc}<b>Enviar PDF do laudo</b>
+        <small>Nome, idade, sexo, prontuário, hospital, setor e exames são preenchidos sozinhos. Pode enviar vários laudos de uma vez.</small></label>
+      <button class="btn ghost block" id="manual">${I.lapis}Preencher manualmente</button>`,
+    onMount: m => {
+      $('#pdfnovo', m).onchange = e => { const fs = [...e.target.files]; e.target.value = ''; importarPdfs(fs); };
+      $('#manual', m).onclick = () => { closeModal(); formPaciente(); };
+    },
+  });
+}
+async function importarPdfs(files, pidEscolhido = '') {
+  if (!files.length) return;
+  openModal({ title: 'Lendo laudo' + (files.length > 1 ? 's' : ''), body: `<div class="lendo"><span class="spin"></span><span id="lprog">Lendo ${files.length > 1 ? `1 de ${files.length}` : 'o PDF'}...</span></div>` });
+  const itens = [];
+  for (let i = 0; i < files.length; i++) {
+    const pr = $('#lprog'); if (pr) pr.textContent = files.length > 1 ? `Lendo ${i + 1} de ${files.length}...` : 'Lendo o PDF...';
+    try {
+      const texto = await lerPdf(files[i]); const L = lerLaudoCompleto(texto);
+      const achado = pidEscolhido ? S.getPaciente(pidEscolhido) : acharPaciente(L.paciente, texto);
+      itens.push({ arq: files[i].name, texto, L, achado, ok: Object.keys(L.porData).length > 0 });
+    } catch (er) { itens.push({ arq: files[i].name, erro: er.message }); }
+  }
+  resumoLaudos(itens);
+}
+function resumoLaudos(itens) {
+  const hs = st.config.hospitais || [];
+  const linha = (it, i) => {
+    if (it.erro || !it.ok) return `<div class="lcard bad"><b>${esc(it.arq)}</b><small>${it.erro ? 'Não foi possível ler o PDF (' + esc(it.erro) + ').' : 'Nenhum exame reconhecido neste PDF.'}</small></div>`;
+    const P = it.L.paciente, n = Object.values(it.L.porData).reduce((t, o) => t + Object.keys(o).length, 0), nd = Object.keys(it.L.porData).length;
+    const nome = it.achado ? it.achado.nome : P.nome;
+    const ult = Object.keys(it.L.porData).sort().pop();
+    return `<div class="lcard" data-i="${i}">
+      <div class="lc-h"><div><b>${esc(nome || 'Paciente sem nome no laudo')}</b>
+        <small>${[P.idade != null ? P.idade + ' anos' : '', P.sexo === 'F' ? 'feminino' : P.sexo === 'M' ? 'masculino' : '', P.prontuario ? 'pront. ' + esc(P.prontuario) : ''].filter(Boolean).join(' · ')}</small></div>
+        <span class="cat ${it.achado ? 'ok' : 'novo'}">${it.achado ? 'já cadastrado' : 'novo'}</span></div>
+      ${it.achado ? `<div class="muted small">Os exames vão para a ficha dele (${esc((hs.find(h => h.id === (it.achado.hosp || 'hmsb')) || {}).sigla || '')}${it.achado.leito ? ', leito ' + esc(it.achado.leito) : ''}).</div>`
+        : `<div class="g3 lc-f">${sel('hosp', 'Hospital', hs.map(h => [h.id, h.sigla + ' - ' + h.nome]), hospDoLaudo(P).id, { cls: 'full' })}
+          <div class="f"><label>Setor</label><input name="setor" value="${esc(P.setor || '')}"></div>${inp('leito', 'Leito', '', { ph: 'opcional' })}</div>`}
+      <div class="lc-x">${n} resultado(s) em ${nd} data(s) · coleta mais recente ${fmtD(ult)}
+        <div class="pv">${['cr', 'k', 'na', 'ur', 'hb'].filter(k => it.L.porData[ult]?.[k] != null).map(k => `<span class="${statusEx(k, it.L.porData[ult][k])}"><b>${k.toUpperCase()} ${fmtN(it.L.porData[ult][k])}</b></span>`).join('')}</div></div>
+      <button class="linkbtn" data-conf="${i}">Conferir valores e dados um a um</button></div>`;
+  };
+  const validos = itens.filter(it => it.ok && !it.erro);
+  openModal({
+    title: itens.length > 1 ? `${itens.length} laudos` : 'Laudo lido', largo: true,
+    body: itens.map(linha).join('') + (validos.length ? '<div class="muted tiny">Confira o nome e o hospital antes de cadastrar. Os valores podem ser revistos depois na aba Exames.</div>' : ''),
+    foot: `<button class="btn ghost" data-close>Cancelar</button>${validos.length ? `<button class="btn" id="okl">${I.check}${validos.some(it => !it.achado) ? 'Cadastrar e salvar' : 'Salvar exames'}</button>` : ''}`,
+    onMount: m => {
+      $$('[data-conf]', m).forEach(b => b.onclick = () => { const it = itens[+b.dataset.conf]; revisarImport(it.L, it.texto, it.achado?.id || '', 'PDF'); });
+      const ok = $('#okl', m); if (!ok) return;
+      ok.onclick = () => {
+        let ultimo = null, novos = 0; const criados = {};
+        for (const [i, it] of itens.entries()) {
+          if (!it.ok || it.erro) continue;
+          const chave = semAcento(it.L.paciente.prontuario || it.L.paciente.nome || '');
+          let p = it.achado || (chave && criados[chave] ? S.getPaciente(criados[chave]) : null);
+          if (!p) {
+            const c = $(`.lcard[data-i="${i}"]`, m); const f = lerForm(c);
+            if (!it.L.paciente.nome) { toast('Um laudo não tem o nome do paciente: use "Conferir"'); return; }
+            p = novoPacienteDe({ ...it.L.paciente, ...f }); novos++;
+          }
+          juntarExames(p, it.L.porData);
+          ultimo = { id: salvar(p), hosp: p.hosp };
+          if (chave) criados[chave] = ultimo.id;
+        }
+        closeModal();
+        toast(novos ? `${novos} paciente(s) cadastrado(s)` : 'Exames salvos');
+        if (ultimo?.hosp && ultimo.hosp !== st.hosp) { st.hosp = ultimo.hosp; lsSet('hosp', st.hosp); montarShell(); }
+        location.hash = validos.length === 1 && ultimo ? `#/p/${ultimo.id}/hoje` : '#/';
+        if (validos.length > 1) render();
+      };
+    },
+  });
+}
+
 function revisarImport(L, texto, pidEscolhido, origem) {
   const P = L.paciente || {};
   const todos = st.pacientes.filter(p => C.ATIVOS.includes(p.status || 'acomp'));
