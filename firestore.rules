@@ -5,7 +5,8 @@ service cloud.firestore {
   match /databases/{database}/documents {
     function autorizado() {
       return request.auth != null && request.auth.token.email in [
-        'rapha.nogueira98@gmail.com'
+        'rapha.nogueira98@gmail.com',
+        'nefro.josemuniz@gmail.com'
       ];
     }
     match /internacoes/{id} { allow read, write: if autorizado(); }

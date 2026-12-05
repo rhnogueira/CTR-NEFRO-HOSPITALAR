@@ -26,5 +26,5 @@ export const SUBTITULO = 'CTR - Cuiabá';
 // Cadastro médico já preenchido para cada login (e-mail em minúsculas).
 // Quem não estiver aqui preenche no primeiro acesso (fica salvo no banco).
 export const PERFIS_PADRAO = {
-  // 'email.do.medico@exemplo.com': { nome: 'JOSE CARLOS DE LIMA MUNIZ', crm: '10509/MT', rqe: '5124' },
+  'nefro.josemuniz@gmail.com': { nome: 'JOSE CARLOS DE LIMA MUNIZ', crm: '10509/MT', rqe: '5124' },
 };
