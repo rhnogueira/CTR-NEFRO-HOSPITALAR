@@ -17,7 +17,7 @@ const lsGet = (k, d) => { try { return localStorage.getItem(LSK(k)) ?? d; } catc
 const lsSet = (k, v) => { try { localStorage.setItem(LSK(k), v); } catch (e) {} };
 const st = {
   user: null, pacientes: [], config: {}, pend: false,
-  hosp: lsGet('hosp', 'hmc'), filtro: 'todos', busca: '', ordem: lsGet('ordem', 'setor'),
+  hosp: lsGet('hosp', 'hmsb'), filtro: 'todos', busca: '', ordem: lsGet('ordem', 'setor'),
   view: 'lista', pid: null, tab: 'hoje', dataAval: hojeISO(),
   meus: new Set(), escuro: lsGet('escuro', '') === '1', recolhido: lsGet('recolhido', '') === '1',
   passagem: { tipo: 'resumida', nome: 'completo' }, calcSexo: 'M', trend: 'cr',
@@ -27,7 +27,11 @@ const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const app = document.getElementById('app');
 const nomeUsuario = () => lsGet('nome', '') || (st.user?.email && st.user.email !== 'demonstracao@local' ? st.user.email.split('@')[0] : 'Nefrologista');
 const autor = () => lsGet('nome', '') ? `${lsGet('nome', '')} (nefrologista)` : nomeUsuario();
-const hospital = () => (st.config.hospitais || []).find(h => h.id === st.hosp) || (st.config.hospitais || [])[0] || { id: 'hmc', sigla: 'HMC', nome: 'Hospital' };
+export const HOSPITAIS_PADRAO = [
+  { id: 'hmsb', sigla: 'HMSB', nome: 'Hospital Municipal São Benedito' },
+  { id: 'chjc', sigla: 'CHJC', nome: 'Complexo Hospitalar Jardim Cuiabá' },
+];
+const hospital = () => (st.config.hospitais || []).find(h => h.id === st.hosp) || (st.config.hospitais || [])[0] || HOSPITAIS_PADRAO[0];
 const pac = () => st.pacientes.find(p => p.id === st.pid);
 
 function toast(msg) {
@@ -86,7 +90,13 @@ async function start() {
       const antes = st.pacientes;
       st.pacientes = ps; st.config = cfg || {}; st.pend = pend;
       // Primeiro acesso ao banco: cria o hospital padrão
-      if (!st.config.hospitais?.length && !st._semeado && S.configCarregada()) { st._semeado = true; S.saveConfig({ hospitais: [{ id: 'hmc', sigla: 'HMC', nome: 'Hospital Municipal de Cuiabá' }] }); return; }
+      // Hospitais padrão: cria no primeiro acesso e troca a lista antiga (só HMC) pela atual
+      const hs = st.config.hospitais || [];
+      if (S.configCarregada() && !st._semeado && (!hs.length || (hs.length === 1 && hs[0].id === 'hmc'))) {
+        st._semeado = true;
+        for (const p of ps) if (!p.hosp || p.hosp === 'hmc') S.savePaciente({ ...p, hosp: 'hmsb' });
+        S.saveConfig({ hospitais: HOSPITAIS_PADRAO }); return;
+      }
       if (!(st.config.hospitais || []).some(h => h.id === st.hosp) && st.config.hospitais?.length) st.hosp = st.config.hospitais[0].id;
       if (!$('.shell')) { montarShell(); route(); return; }
       // Mudança feita por mim neste aparelho: não redesenha (preserva o que está sendo digitado)
@@ -197,7 +207,7 @@ addEventListener('scroll', () => { if (st.view === 'lista') st.listaY = scrollY;
 // =====================================================================
 // Lista de pacientes
 // =====================================================================
-const ativosHosp = () => st.pacientes.filter(p => (p.hosp || 'hmc') === st.hosp && C.ATIVOS.includes(p.status || 'acomp'));
+const ativosHosp = () => st.pacientes.filter(p => (p.hosp || 'hmsb') === st.hosp && C.ATIVOS.includes(p.status || 'acomp'));
 const ordSetor = (a, b) => (a.setor || '').localeCompare(b.setor || '') || (num(a.leito) ?? 999) - (num(b.leito) ?? 999) || a.nome.localeCompare(b.nome);
 function ordenados(lista) {
   const L = [...lista];
@@ -771,7 +781,7 @@ function tDocumentos(c, p) {
 function vAgenda(v) {
   const d = st.dataAgenda || hojeISO();
   const itens = [];
-  for (const p of st.pacientes.filter(x => (x.hosp || 'hmc') === st.hosp)) for (const x of (p.prescricoes || []).filter(x => x.data === d)) itens.push({ p, x, s: (p.sessoes || []).find(s => s.pres === x.id) });
+  for (const p of st.pacientes.filter(x => (x.hosp || 'hmsb') === st.hosp)) for (const x of (p.prescricoes || []).filter(x => x.data === d)) itens.push({ p, x, s: (p.sessoes || []).find(s => s.pres === x.id) });
   itens.sort((a, b) => ordSetor(a.p, b.p));
   v.innerHTML = `<div class="pg"><div class="pg-h"><h1 class="ttl">${I.gota} Agenda dialítica - ${esc(hospital().sigla)}</h1></div>
     <div class="datanav"><button class="iconbtn" id="dant">${I.voltar}</button><input type="date" id="dag" value="${d}"><button class="iconbtn" id="dpro">${I.prox}</button>${d !== hojeISO() ? '<button class="linkbtn" id="dhoje">Hoje</button>' : ''}</div>
@@ -874,7 +884,7 @@ function revisarImport(vals, data, pid, origem) {
 // Pacientes antigos
 // =====================================================================
 function vAntigos(v) {
-  const L = st.pacientes.filter(p => (p.hosp || 'hmc') === st.hosp && !C.ATIVOS.includes(p.status || 'acomp')).sort((a, b) => (b.encerradoEm || '').localeCompare(a.encerradoEm || ''));
+  const L = st.pacientes.filter(p => (p.hosp || 'hmsb') === st.hosp && !C.ATIVOS.includes(p.status || 'acomp')).sort((a, b) => (b.encerradoEm || '').localeCompare(a.encerradoEm || ''));
   v.innerHTML = `<div class="pg narrow"><div class="pg-h"><h1 class="ttl">${I.relogio} Pacientes antigos</h1></div>
     ${L.length ? `<div class="cards one">${L.map(p => `<a class="pcard" href="#/p/${p.id}/cadastro"><div class="leito sm"><small>Hosp.</small><b>${esc(hospital().sigla)}</b></div>
       <div class="pinfo"><div class="pn">${esc(p.nome)}${p.idade ? ` <small>${p.idade}a</small>` : ''}</div><div class="pm">${fmtD(p.aval1 || p.admissao)} → ${fmtD(p.encerradoEm)}${p.aval1 && p.encerradoEm ? ` (${diasEntre(p.aval1, p.encerradoEm)} dias)` : ''} · ${esc((p.diagAtuais || 'Sem diagnóstico registrado').split('\n')[0])}</div>

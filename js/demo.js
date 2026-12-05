@@ -4,7 +4,7 @@ const ex = (n, v) => [dia(n), v];
 
 function pac(o) {
   return {
-    hosp: 'hmc', status: 'acomp', categoria: 'sem', catManual: false, sexo: 'M', exames: {}, aval: {}, prescricoes: [], sessoes: [],
+    hosp: 'hmsb', status: 'acomp', categoria: 'sem', catManual: false, sexo: 'M', exames: {}, aval: {}, prescricoes: [], sessoes: [],
     acessos: [], evolucoes: [], sorologias: {}, hist: [], criadoEm: new Date().toISOString(), ...o,
     exames: Object.fromEntries(o.exames || []),
   };
@@ -64,7 +64,7 @@ export function demoData() {
       exames: [ex(-1, { ur: 210, cr: 3.9, na: 129, k: 7.1, bic: 14, hb: 11.8 }), ex(0, { ur: 214, cr: 4.6, na: 131, k: 5.8, bic: 17 })],
     }),
     pac({
-      id: 'demo6', nome: 'LUCIA HELENA MARTINS', idade: 66, sexo: 'F', setor: 'UTI 1', leito: '9', admissao: dia(-15), aval1: dia(-14), categoria: 'dialise', hosp: 'h2', pesoSeco: 61,
+      id: 'demo6', nome: 'LUCIA HELENA MARTINS', idade: 66, sexo: 'F', setor: 'UTI 1', leito: '9', admissao: dia(-15), aval1: dia(-14), categoria: 'dialise', hosp: 'chjc', pesoSeco: 61,
       resumo: '- IRA KDIGO 3 PÓS-OPERATÓRIO DE CIRURGIA CARDÍACA\n- EM CVVHD COM CITRATO', diagAtuais: 'IRA pós-operatória',
       exames: [ex(-1, { ur: 74, cr: 2.9, na: 138, k: 4.2, cai: 1.1, bic: 23 }), ex(0, { ur: 70, cr: 2.7, na: 139, k: 4.1, cai: 1.14, bic: 24 })],
       prescricoes: [{ id: 'pr6', data: dia(-1), mod: 'CVVHD', dur: '24:00', hep: 'Citrato-cálcio', uf: 0, qb: 100, qd: 2000, temp: '36,5', status: 'confirmada', por: 'Dr. Exemplo', em: dia(-1) + 'T08:00' }],
@@ -78,7 +78,7 @@ export function demoData() {
   return {
     pacientes,
     config: {
-      hospitais: [{ id: 'hmc', sigla: 'HMC', nome: 'Hospital Municipal de Cuiabá' }, { id: 'h2', sigla: 'HEX', nome: 'Hospital Exemplo' }],
+      hospitais: [{ id: 'hmsb', sigla: 'HMSB', nome: 'Hospital Municipal São Benedito' }, { id: 'chjc', sigla: 'CHJC', nome: 'Complexo Hospitalar Jardim Cuiabá' }],
       escala: { [dia(-1)]: 'Dr. Exemplo Silva', [dia(0)]: 'Dra. Exemplo Costa', [dia(1)]: 'Dr. Exemplo Silva' },
     },
   };

@@ -7,7 +7,7 @@ import { firebaseConfig } from './config.js';
 import { demoData } from './demo.js';
 
 const FB_VER = '10.12.2';
-const LS = 'nefrohosp_v1';
+const LS = 'nefrohosp_v2';
 let mode = 'local', fb = null;
 let cache = { pacientes: {}, config: {} };
 let cfgOk = false;
