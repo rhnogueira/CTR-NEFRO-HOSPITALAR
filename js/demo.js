@@ -79,7 +79,7 @@ export function demoData() {
     pacientes,
     config: {
       hospitais: [{ id: 'hmsb', sigla: 'HMSB', nome: 'Hospital Municipal São Benedito' }, { id: 'chjc', sigla: 'CHJC', nome: 'Complexo Hospitalar Jardim Cuiabá' }],
-      escala: { [dia(-1)]: 'Dr. Exemplo Silva', [dia(0)]: 'Dra. Exemplo Costa', [dia(1)]: 'Dr. Exemplo Silva' },
+      escalas: { hmsb: { [dia(-1)]: 'Dr. Exemplo Silva', [dia(0)]: 'Dra. Exemplo Costa', [dia(1)]: 'Dr. Exemplo Silva' } },
     },
   };
 }

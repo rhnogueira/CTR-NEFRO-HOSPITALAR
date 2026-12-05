@@ -5,7 +5,7 @@ import {
   datasExames, ultimo, statusEx, serie, tendencia, sessoesFeitas, prescAtivas, acessoAtivo, categoriaAuto, CAT_TXT,
   textoPrescricao, resumoPresc, gerarEvolucao, gerarPassagem, gerarDocumento, lerTextoLaudo, acharNomeNoTexto,
 } from './util.js';
-import { NOME_APP, SUBTITULO } from './config.js';
+import { NOME_APP, SUBTITULO, PERFIS_PADRAO } from './config.js';
 import { iniciarFundo } from './fundo.js';
 import { lerPdf } from './pdf.js';
 
@@ -25,8 +25,43 @@ const st = {
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const app = document.getElementById('app');
-const nomeUsuario = () => lsGet('nome', '') || (st.user?.email && st.user.email !== 'demonstracao@local' ? st.user.email.split('@')[0] : 'Nefrologista');
-const autor = () => lsGet('nome', '') ? `${lsGet('nome', '')} (nefrologista)` : nomeUsuario();
+// ---------------- Cadastro do médico (por login) ----------------
+// Nome, CRM e RQE ficam guardados por e-mail (config.medicos no banco; no modo demonstração, no aparelho)
+// e entram sozinhos na assinatura da evolução, nos documentos e nos registros (prescrição, sessão etc.).
+const emailAtual = () => (st.user?.email || '').toLowerCase();
+function perfil() {
+  let loc = {}; try { loc = JSON.parse(lsGet('perfil', '{}')) || {}; } catch (e) {}
+  const e = emailAtual();
+  return { ...(PERFIS_PADRAO[e] || {}), ...((st.config.medicos || {})[e] || {}), ...(S.getMode() === 'firebase' ? {} : loc) };
+}
+function salvarPerfil(d) {
+  const e = emailAtual();
+  if (S.getMode() === 'firebase') S.saveConfig({ medicos: { ...(st.config.medicos || {}), [e]: d } });
+  else lsSet('perfil', JSON.stringify(d));
+}
+const nomeUsuario = () => perfil().nome || (st.user?.email && st.user.email !== 'demonstracao@local' ? st.user.email.split('@')[0] : 'Nefrologista');
+const registro = () => { const p = perfil(); return [p.crm ? `CRM ${p.crm}` : '', p.rqe ? `RQE ${p.rqe}` : ''].filter(Boolean).join(' - '); };
+const assinatura = () => [nomeUsuario(), registro()].filter(Boolean).join(' - ');
+const autor = () => `${nomeUsuario()}${perfil().crm ? ` (CRM ${perfil().crm})` : ''}`;
+function formPerfil(obrigatorio = false) {
+  const p = perfil();
+  openModal({
+    title: 'Seu cadastro médico',
+    body: `<div class="muted small">Esses dados entram sozinhos na assinatura das evoluções, nos documentos e nos registros feitos com o seu login${st.user?.email && st.user.email !== 'demonstracao@local' ? ` (${esc(st.user.email)})` : ''}.</div>
+      <form class="fg" id="fperf">${inp('nome', 'Nome completo', p.nome, { cls: 'full', attrs: 'required autocapitalize="characters"' })}
+      ${inp('crm', 'CRM', p.crm, { ph: '10509/MT', attrs: 'required' })}${inp('rqe', 'RQE', p.rqe, { ph: '5124' })}</form>`,
+    foot: `${obrigatorio ? '' : '<button class="btn ghost" data-close>Cancelar</button>'}<button class="btn" id="okperf">Salvar</button>`,
+    onMount: m => $('#okperf', m).onclick = () => {
+      const f = $('#fperf', m); if (!f.reportValidity()) return;
+      const d = lerForm(f); d.nome = up(d.nome); d.crm = up(d.crm);
+      salvarPerfil(d); closeModal(); montarShell(); render(); toast('Cadastro salvo');
+    },
+  });
+}
+// Nome curto do hospital para o botão de troca
+// Escala de plantonistas de cada hospital
+const escalaHosp = () => (st.config.escalas || {})[st.hosp] || {};
+const hospCurto = h => (h.nome || h.sigla).replace(/^(Hospital Municipal|Complexo Hospitalar|Hospital)\s+/i, '');
 export const HOSPITAIS_PADRAO = [
   { id: 'hmsb', sigla: 'HMSB', nome: 'Hospital Municipal São Benedito' },
   { id: 'chjc', sigla: 'CHJC', nome: 'Complexo Hospitalar Jardim Cuiabá' },
@@ -98,7 +133,8 @@ async function start() {
         S.saveConfig({ hospitais: HOSPITAIS_PADRAO }); return;
       }
       if (!(st.config.hospitais || []).some(h => h.id === st.hosp) && st.config.hospitais?.length) st.hosp = st.config.hospitais[0].id;
-      if (!$('.shell')) { montarShell(); route(); return; }
+      if (!$('.shell')) { montarShell(); route(); if (S.getMode() === 'firebase' && S.configCarregada() && (!perfil().nome || !perfil().crm)) formPerfil(true); return; }
+      if (S.getMode() === 'firebase' && S.configCarregada() && !st._perfilPedido && (!perfil().nome || !perfil().crm) && !$('#fperf')) { st._perfilPedido = true; formPerfil(true); }
       // Mudança feita por mim neste aparelho: não redesenha (preserva o que está sendo digitado)
       const p = pac();
       if (st.view === 'ficha' && p && st.meus.has(p.atualizadoEm) && antes.length === ps.length) { syncDot(); return; }
@@ -147,13 +183,14 @@ function montarShell() {
       <a class="marca" href="#/"><img src="assets/logo-ctr.png" alt=""><span><b>${esc(NOME_APP)}</b><small>${esc(SUBTITULO)}</small></span></a>
       <nav>${NAV.map(n => `<a href="${n[3]}" data-v="${n[0]}">${n[2]}<span>${n[1]}</span></a>`).join('')}
         <div class="nav-t">Ferramentas</div>${FERR.map(n => `<a href="${n[3]}" data-v="${n[0]}">${n[2]}<span>${n[1]}</span></a>`).join('')}</nav>
-      <div class="side-foot"><div class="eu"><b>${esc(nomeUsuario())}</b><small>Nefrologia</small></div>
+      <div class="side-foot"><div class="eu"><b>${esc(nomeUsuario())}</b><small>${esc(registro() || 'Nefrologia')}</small></div>
         <button class="linkbtn" id="recolher">${I.recolher}<span>Recolher</span></button></div>
     </aside>
     <div class="main">
       <header class="hdr"><div class="hdr-in">
         <img class="toplogo" src="assets/logo-ctr.png" alt="">
-        <label class="hosp">${I.trocar}<select id="selhosp" aria-label="Hospital">${(st.config.hospitais || []).map(h => `<option value="${h.id}" ${h.id === st.hosp ? 'selected' : ''}>${esc(h.sigla)} - ${esc(h.nome)}</option>`).join('')}</select></label>
+        ${(st.config.hospitais || []).length <= 3 ? `<div class="hseg" role="tablist" aria-label="Hospital">${(st.config.hospitais || []).map(h => `<button role="tab" data-h="${h.id}" class="${h.id === st.hosp ? 'on' : ''}" aria-selected="${h.id === st.hosp}" title="${esc(h.nome)}">${esc(hospCurto(h))}</button>`).join('')}</div>`
+          : `<label class="hosp">${I.trocar}<select id="selhosp" aria-label="Hospital">${(st.config.hospitais || []).map(h => `<option value="${h.id}" ${h.id === st.hosp ? 'selected' : ''}>${esc(h.sigla)} - ${esc(h.nome)}</option>`).join('')}</select></label>`}
         <span class="grow"></span><span id="sync"></span>
         <button class="iconbtn" id="tema" aria-label="Tema">${st.escuro ? I.sol : I.lua}</button>
       </div></header>
@@ -161,7 +198,9 @@ function montarShell() {
     </div>
     <nav class="bnav">${[...NAV, FERR[0], FERR[3]].map(n => `<a href="${n[3]}" data-v="${n[0]}">${n[2]}<span>${n[1].replace('Importar exames', 'Exames')}</span></a>`).join('')}</nav>
   </div>`;
-  $('#selhosp').onchange = e => { st.hosp = e.target.value; lsSet('hosp', st.hosp); st.filtro = 'todos'; location.hash = '#/'; render(); };
+  const trocaHosp = id => { st.hosp = id; lsSet('hosp', st.hosp); st.filtro = 'todos'; $$('.hseg button').forEach(b => { b.classList.toggle('on', b.dataset.h === id); b.setAttribute('aria-selected', b.dataset.h === id); }); if (location.hash.startsWith('#/p/')) location.hash = '#/'; else render(); toast(hospital().nome); };
+  const sh = $('#selhosp'); if (sh) sh.onchange = e => trocaHosp(e.target.value);
+  $$('.hseg button').forEach(b => b.onclick = () => { if (b.dataset.h !== st.hosp) trocaHosp(b.dataset.h); });
   $('#tema').onclick = () => { st.escuro = !st.escuro; lsSet('escuro', st.escuro ? '1' : ''); document.documentElement.classList.toggle('escuro', st.escuro); $('#tema').innerHTML = st.escuro ? I.sol : I.lua; };
   $('#recolher').onclick = () => { st.recolhido = !st.recolhido; lsSet('recolhido', st.recolhido ? '1' : ''); $('.shell').classList.toggle('recolhido', st.recolhido); };
   syncDot();
@@ -196,6 +235,7 @@ function render(novaTela) {
     a.classList.toggle('on', on);
   });
   const sel = $('#selhosp'); if (sel && sel.value !== st.hosp) sel.value = st.hosp;
+  $$('.hseg button').forEach(b => b.classList.toggle('on', b.dataset.h === st.hosp));
   syncDot();
   const fn = { lista: vLista, ficha: vFicha, agenda: vAgenda, passagem: vPassagem, importar: vImportar, antigos: vAntigos, mais: vMais, calc: vCalc }[st.view] || vLista;
   fn(v);
@@ -228,7 +268,7 @@ const FILTROS = [
 ];
 function vLista(v) {
   const base = ativosHosp();
-  const esc_ = st.config.escala || {};
+  const esc_ = escalaHosp();
   const tri = base.filter(naTriagem);
   const f = st.filtro === 'triagem' ? naTriagem : (FILTROS.find(x => x[0] === st.filtro) || FILTROS[0])[3];
   const q = semAcento(st.busca);
@@ -481,7 +521,7 @@ function tHoje(c, p) {
 
   const form = $('#fa', c);
   let timer = null;
-  const prev = () => { const tmp = { ...p, aval: { ...(p.aval || {}), [data]: a } }; $('#prev', c).textContent = gerarEvolucao(tmp, data, nomeUsuario()); };
+  const prev = () => { const tmp = { ...p, aval: { ...(p.aval || {}), [data]: a } }; $('#prev', c).textContent = gerarEvolucao(tmp, data, assinatura()); };
   const gravar = (silencioso = true) => {
     clearTimeout(timer);
     a.salvo = true; a.autor = autor(); a.em = agoraTxt();
@@ -739,7 +779,7 @@ function formAcesso(p, a) {
 function tEvolucoes(c, p) {
   const data = st.dataAval;
   const conf = [...(p.evolucoes || [])].sort((a, b) => (b.em || '').localeCompare(a.em || ''));
-  const rasc = p.rascunho?.data === data ? p.rascunho.texto : gerarEvolucao(p, data, nomeUsuario());
+  const rasc = p.rascunho?.data === data ? p.rascunho.texto : gerarEvolucao(p, data, assinatura());
   c.innerHTML = `<div class="stack"><section class="card"><h3>Evolução médica <input type="date" id="dev" value="${data}"></h3>
     <textarea id="tev" class="mono-ta" rows="18" readonly>${esc(rasc)}</textarea>
     <div class="btnrow wrapf"><button class="btn ghost" id="gerar">${I.repetir}Gerar evolução</button><button class="btn ghost" id="editar">${I.lapis}Editar texto</button>
@@ -748,7 +788,7 @@ function tEvolucoes(c, p) {
     <section class="card"><h3>Evoluções confirmadas</h3>${conf.length ? conf.map((e, i) => `<details ${i === 0 ? '' : ''}><summary>${I.doc}<b>${fmtD(e.data)}</b> · versão ${e.versao} · ${esc(e.autor)} · ${esc(e.emTxt || '')}</summary><pre>${esc(e.texto)}</pre><button class="btn sm sec" data-cpe="${i}">${I.copiar}Copiar</button></details>`).join('') : '<div class="muted small">Nenhuma evolução confirmada.</div>'}</section></div>`;
   const t = $('#tev', c);
   $('#dev', c).onchange = e => { st.dataAval = e.target.value; render(); };
-  $('#gerar', c).onclick = () => { t.value = gerarEvolucao(p, data, nomeUsuario()); t.readOnly = true; if (p.rascunho) { delete p.rascunho; salvar(p); } toast('Evolução gerada com os dados atuais'); };
+  $('#gerar', c).onclick = () => { t.value = gerarEvolucao(p, data, assinatura()); t.readOnly = true; if (p.rascunho) { delete p.rascunho; salvar(p); } toast('Evolução gerada com os dados atuais'); };
   $('#editar', c).onclick = () => { t.readOnly = false; t.focus(); };
   t.oninput = () => { clearTimeout(t._t); t._t = setTimeout(() => { p.rascunho = { data, texto: t.value.replace(/[–—]/g, '-') }; salvar(p); }, 800); };
   $('#copev', c).onclick = () => copiar(t.value.replace(/[–—]/g, '-'), 'Evolução copiada');
@@ -768,7 +808,7 @@ function tDocumentos(c, p) {
     <section class="card"><h3>Documento</h3><textarea id="tdoc" class="mono-ta" rows="20"></textarea>
     <div class="btnrow"><button class="btn verde" id="cpdoc">${I.copiar}Copiar texto</button><button class="btn" id="cfdoc">${I.check}Confirmar registro</button></div>
     ${(p.documentos || []).length ? `<div class="muted tiny">Registrados: ${p.documentos.map(x => `${esc(x.emTxt)} (${esc(x.autor)})`).join('; ')}</div>` : ''}</section></div>`;
-  const gera = () => $('#tdoc', c).value = gerarDocumento(p, { ...p.docInfo, medico: nomeUsuario() });
+  const gera = () => $('#tdoc', c).value = gerarDocumento(p, { ...p.docInfo, medico: nomeUsuario(), crm: perfil().crm, rqe: perfil().rqe });
   $$('textarea[name]', c).forEach(el => el.oninput = () => { p.docInfo = { ...(p.docInfo || {}), [el.name]: el.value }; gera(); clearTimeout(el._t); el._t = setTimeout(() => salvar(p), 700); });
   gera();
   $('#cpdoc', c).onclick = () => copiar($('#tdoc', c).value, 'Documento copiado');
@@ -896,18 +936,20 @@ function vAntigos(v) {
 // Mais (configurações) e calculadoras
 // =====================================================================
 function vMais(v) {
-  const esc_ = st.config.escala || {};
+  const esc_ = escalaHosp();
   v.innerHTML = `<div class="pg narrow"><div class="marca-g"><img src="assets/logo-ctr.png" alt=""><div><b>${esc(NOME_APP)}</b><small>${esc(SUBTITULO)}</small></div></div>
     <section class="card menu"><a href="#/calc">${I.calc}<span>Calculadoras nefrológicas</span>${I.prox}</a></section>
-    <section class="card"><h3>Seu nome (assinatura das evoluções)</h3><div class="row"><input id="meunome" class="grow" value="${esc(lsGet('nome', ''))}" placeholder="Ex.: Dr. Fulano de Tal"><button class="btn sm" id="okn">Salvar</button></div></section>
+    <section class="card"><h3>Seu cadastro médico <button class="btn sm sec" id="editperf">${I.lapis}Editar</button></h3>
+      <div class="kv"><div><span class="k">Nome</span><span class="v">${esc(perfil().nome || 'não preenchido')}</span></div><div><span class="k">Registro</span><span class="v">${esc(registro() || 'não preenchido')}</span></div>
+      <div><span class="k">Assinatura nas evoluções</span><span class="v">NEFROLOGIA - ${esc(up(assinatura()))}</span></div></div></section>
     <section class="card"><h3>Escala de plantonistas - ${esc(hospital().sigla)}</h3><div class="fg">${[-1, 0, 1, 2, 3].map(n => inp('e' + n, `${fmtD(hojeISO(n))}${n === 0 ? ' (hoje)' : ''}`, esc_[hojeISO(n)] || '')).join('')}</div><button class="btn sm" id="oke">Salvar escala</button></section>
     <section class="card"><h3>Hospitais</h3>${(st.config.hospitais || []).map(h => `<div class="rec"><b>${esc(h.sigla)}</b> - ${esc(h.nome)}</div>`).join('')}
       <div class="g3">${inp('hs', 'Sigla', '')}${inp('hn', 'Nome', '', { cls: 'grow' })}<button class="btn sm" id="okh">Adicionar</button></div></section>
     <section class="card"><div class="muted small">${S.getMode() === 'firebase' ? `Conectado como ${esc(st.user.email)}.` : 'Modo demonstração: pacientes fictícios, dados só neste aparelho.'}</div>
       <div class="btnrow">${S.getMode() === 'firebase' ? `<button class="btn ghost" id="sair">${I.sair}Sair</button>` : `<button class="btn ghost" id="reset">Restaurar dados de demonstração</button>`}</div></section>
     <div class="rodape"><img src="assets/logo-ctr.png" alt=""><div><div class="small">CTR - Clínica de Tratamento Renal · Cuiabá</div><ul><li>Dados confidenciais protegidos pela LGPD (Lei 13.709/2018). Acesso restrito à equipe autorizada.</li><li>Ferramenta de apoio: não substitui o prontuário nem a avaliação médica.</li></ul></div></div></div>`;
-  $('#okn').onclick = () => { lsSet('nome', $('#meunome').value.trim()); montarShell(); render(); toast('Nome salvo'); };
-  $('#oke').onclick = () => { const e = { ...(st.config.escala || {}) }; [-1, 0, 1, 2, 3].forEach(n => { const val = $(`[name=e${n}]`).value.trim(); if (val) e[hojeISO(n)] = val; else delete e[hojeISO(n)]; }); S.saveConfig({ escala: e }); toast('Escala salva'); };
+  $('#editperf').onclick = () => formPerfil();
+  $('#oke').onclick = () => { const e = { ...escalaHosp() }; [-1, 0, 1, 2, 3].forEach(n => { const val = $(`[name=e${n}]`).value.trim(); if (val) e[hojeISO(n)] = val; else delete e[hojeISO(n)]; }); S.saveConfig({ escalas: { ...(st.config.escalas || {}), [st.hosp]: e } }); toast('Escala salva'); };
   $('#okh').onclick = () => { const s = $('[name=hs]').value.trim(), n = $('[name=hn]').value.trim(); if (!s || !n) return toast('Preencha sigla e nome'); S.saveConfig({ hospitais: [...(st.config.hospitais || []), { id: S.novoId(), sigla: s.toUpperCase(), nome: n }] }); montarShell(); render(); };
   const sa = $('#sair'); if (sa) sa.onclick = () => S.logout();
   const rs = $('#reset'); if (rs) rs.onclick = async () => { if (await confirmar('Apagar as alterações e voltar aos pacientes fictícios?')) { S.resetDemo(); toast('Demonstração restaurada'); } };

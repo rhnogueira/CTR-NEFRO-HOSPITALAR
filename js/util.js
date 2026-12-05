@@ -176,7 +176,7 @@ export function gerarPassagem(pacs, { data, tipo, nome, hospital }) {
 }
 
 // ---------------- Documento de transferência / alta ----------------
-export function gerarDocumento(p, { situacao, pendencias, medico, cidade = 'CUIABÁ-MT' }) {
+export function gerarDocumento(p, { situacao, pendencias, medico, crm, rqe, cidade = 'CUIABÁ-MT' }) {
   const NR = 'NÃO REGISTRADO - CONFERIR NO PRONTUÁRIO';
   const ss = sessoesFeitas(p), ac = acessoAtivo(p), d = datasExames(p).pop();
   const L = ['RELATÓRIO NEFROLÓGICO DE TRANSFERÊNCIA / ALTA', ''];
@@ -191,7 +191,7 @@ export function gerarDocumento(p, { situacao, pendencias, medico, cidade = 'CUIA
   L.push('## 8. MEDICAÇÕES EM USO', up(p.meds || NR), '');
   L.push('## 9. SITUAÇÃO CLÍNICA ATUAL', up(situacao || NR), '');
   L.push('## 10. PENDÊNCIAS', ...(pendencias ? pendencias.split('\n').filter(Boolean).map(x => '- ' + up(x)) : ['- NENHUMA REGISTRADA']), '');
-  L.push(`${cidade}, ${fmtD(hojeISO())}.`, '', `MÉDICO RESPONSÁVEL: ${up(medico || '')}`, 'CRM: ____________________');
+  L.push(`${cidade}, ${fmtD(hojeISO())}.`, '', `MÉDICO RESPONSÁVEL: ${up(medico || '')}`, `CRM: ${crm ? up(crm) : '____________________'}`, ...(rqe ? [`RQE: ${up(rqe)}`] : []));
   return L.join('\n').replace(/[–—]/g, '-');
 }
 

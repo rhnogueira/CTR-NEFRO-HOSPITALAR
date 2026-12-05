@@ -329,3 +329,14 @@ details summary svg { width: 16px; height: 16px; }
 .dlg-bg { position: fixed; inset: 0; z-index: 90; background: rgba(6,20,30,.5); display: grid; place-items: center; padding: 20px; animation: fade .12s; }
 .dlg { background: var(--solid); border-radius: 20px; padding: 18px; width: min(380px, 100%); display: grid; gap: 14px; box-shadow: 0 30px 60px -20px rgba(0,0,0,.5); animation: sobe .18s; }
 .dlg p { margin: 0; font-weight: 600; } .dlg .row .btn { flex: 1; }
+/* troca rápida de hospital */
+.hseg { display: flex; background: var(--bg); border: 1px solid var(--line); border-radius: 13px; padding: 3px; gap: 2px; min-width: 0; }
+.hseg button { border: 0; background: transparent; padding: 7px 11px; border-radius: 10px; font-weight: 700; font-size: .8rem; color: var(--tx-2); white-space: nowrap; transition: background .15s, color .15s; }
+.hseg button.on { background: var(--ink); color: #fff; box-shadow: 0 4px 10px -6px rgba(11,43,68,.7); }
+html.escuro .hseg button.on { background: var(--pri); color: #06131d; }
+@media (max-width: 380px) { .hseg button { padding: 7px 8px; font-size: .74rem; } }
+@media (max-width: 699px) {
+  .hdr-in { flex-wrap: wrap; row-gap: 8px; }
+  .hseg { order: 9; flex-basis: 100%; }
+  .hseg button { flex: 1; font-size: .86rem; padding: 8px 6px; }
+}
