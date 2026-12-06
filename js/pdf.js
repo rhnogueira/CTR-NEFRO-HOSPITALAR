@@ -1,17 +1,54 @@
-// Extrai o texto de um laudo em PDF (texto digital) com o pdf.js incluído em vendor/.
-// Se o navegador não suportar a versão incluída, usa a versão 3 "legacy" (mais compatível com iPhone antigo).
+// Extrai o texto de um laudo em PDF (texto digital).
+// Compatível com o Safari do iPhone: o pdf.js novo usa "for await" em ReadableStream e
+// Promise.withResolvers, que o Safari não tem em todas as versões. Por isso:
+//  1) acrescentamos esses recursos no navegador (polyfill), também dentro do worker;
+//  2) se ainda assim falhar, usamos o pdf.js 3 "legacy" (feito para navegadores antigos).
 const PDFJS = new URL('../vendor/pdfjs/pdf.min.mjs', import.meta.url).href;
 const PDFJS_WORKER = new URL('../vendor/pdfjs/pdf.worker.min.mjs', import.meta.url).href;
 const PDFJS3 = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/legacy/build/pdf.min.js';
 const PDFJS3_WORKER = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/legacy/build/pdf.worker.min.js';
 
-async function lib6() { const l = await import(PDFJS); l.GlobalWorkerOptions.workerSrc = PDFJS_WORKER; return l; }
+const POLY = `
+if (typeof ReadableStream !== 'undefined' && !ReadableStream.prototype[Symbol.asyncIterator]) {
+  ReadableStream.prototype[Symbol.asyncIterator] = async function* () {
+    const r = this.getReader();
+    try { for (;;) { const { done, value } = await r.read(); if (done) return; yield value; } }
+    finally { r.releaseLock(); }
+  };
+}
+if (typeof Promise.withResolvers !== 'function') {
+  Promise.withResolvers = function () { let resolve, reject; const promise = new Promise((a, b) => { resolve = a; reject = b; }); return { promise, resolve, reject }; };
+}
+if (typeof Array.prototype.at !== 'function') { Array.prototype.at = function (i) { i = Math.trunc(i) || 0; if (i < 0) i += this.length; return this[i]; }; }
+`;
+// eslint-disable-next-line no-new-func
+new Function(POLY)();
+
+let v6 = null;
+async function lib6() {
+  if (v6) return v6;
+  const l = await import(PDFJS);
+  try {
+    // worker de módulo com os mesmos polyfills, depois o worker do pdf.js
+    const src = POLY + `\nimport ${JSON.stringify(PDFJS_WORKER)};`;
+    const url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
+    l.GlobalWorkerOptions.workerPort = new Worker(url, { type: 'module' });
+  } catch (e) { l.GlobalWorkerOptions.workerSrc = PDFJS_WORKER; }
+  v6 = l; return l;
+}
+let v3 = null;
 function lib3() {
-  if (window.pdfjsLib?.getDocument) return Promise.resolve(window.pdfjsLib);
+  if (v3) return Promise.resolve(v3);
+  // Atenção: o pdf.js novo também ocupa window.pdfjsLib; só serve se for mesmo a versão 3.
   return new Promise((ok, falha) => {
+    const antigo = window.pdfjsLib;
     const sc = document.createElement('script'); sc.src = PDFJS3; sc.async = true;
-    sc.onload = () => { const l = window.pdfjsLib; if (!l) return falha(new Error('pdf.js não carregou')); l.GlobalWorkerOptions.workerSrc = PDFJS3_WORKER; ok(l); };
-    sc.onerror = () => falha(new Error('sem acesso ao leitor de PDF'));
+    sc.onload = () => {
+      const l = window.pdfjsLib;
+      if (!l || l === antigo || !String(l.version || '').startsWith('3.')) return falha(new Error('leitor de PDF alternativo não carregou'));
+      l.GlobalWorkerOptions.workerSrc = PDFJS3_WORKER; v3 = l; ok(l);
+    };
+    sc.onerror = () => falha(new Error('sem acesso ao leitor de PDF alternativo'));
     document.head.appendChild(sc);
   });
 }
@@ -35,5 +72,9 @@ async function extrair(lib, file) {
 }
 export async function lerPdf(file) {
   try { return await extrair(await lib6(), file); }
-  catch (e) { return await extrair(await lib3(), file); }
+  catch (e) {
+    console.warn('pdf.js principal falhou, tentando o legacy:', e);
+    try { return await extrair(await lib3(), file); }
+    catch (e2) { throw new Error(`${e2.message || e2}; detalhe: ${e.message || e}`); }
+  }
 }
