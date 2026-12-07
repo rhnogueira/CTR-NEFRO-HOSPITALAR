@@ -355,3 +355,25 @@ html.escuro .hseg button.on { background: var(--pri); color: #06131d; }
 .spin { width: 22px; height: 22px; border-radius: 50%; border: 3px solid var(--pri-soft); border-top-color: var(--pri); animation: gira .8s linear infinite; }
 @keyframes gira { to { transform: rotate(360deg); } }
 .lc-f .full { grid-column: 1 / -1; }
+
+/* ---------- Equipe, termo, registro de atividades ---------- */
+.termo ol { margin: 8px 0 12px; padding-left: 20px; display: grid; gap: 8px; font-size: .92rem; line-height: 1.45; color: var(--ink); }
+.lk2 { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px; }
+.fg1 { display: grid; gap: 12px; }
+.eq { display: grid; gap: 0; margin-top: 10px; }
+.eq-r { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 0; border-top: 1px solid var(--line); }
+.eq-r:first-child { border-top: 0; }
+.eq-r > div { flex: 1 1 220px; min-width: 0; } .eq-r small { display: block; color: var(--tx-2); font-size: .78rem; overflow-wrap: anywhere; }
+.eq-r.off { opacity: .55; }
+.tag { font-size: .72rem; font-weight: 700; padding: 3px 8px; border-radius: 999px; background: var(--bg-2, #eef3f8); color: var(--tx-2); white-space: nowrap; }
+.tag.ok { background: #e3f4ea; color: #1d6b3f; } .tag.pend { background: #fff3dc; color: #8a5a00; } .tag.off { background: #fde4e1; color: #9b2c1f; }
+.papeis { display: grid; gap: 6px; }
+.papel { display: flex; gap: 10px; align-items: flex-start; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; cursor: pointer; }
+.papel span { display: grid; } .papel small { color: var(--tx-2); font-size: .78rem; }
+.papel:has(input:checked) { border-color: var(--pri); background: rgba(17, 120, 186, .06); }
+.chk { display: flex; gap: 8px; align-items: flex-start; font-size: .88rem; }
+.aud-f { display: flex; gap: 8px; margin: 10px 0; } .aud-f input { flex: 1; min-width: 0; }
+.aud { max-height: 420px; overflow: auto; border: 1px solid var(--line); border-radius: 10px; }
+.aud-r { display: grid; grid-template-columns: 112px 1fr auto; gap: 8px; padding: 7px 10px; border-top: 1px solid var(--line); font-size: .82rem; align-items: baseline; }
+.aud-r:first-child { border-top: 0; } .aud-t { color: var(--tx-2); font-variant-numeric: tabular-nums; } .aud-a { color: var(--tx-2); font-size: .72rem; }
+@media (max-width: 560px) { .aud-r { grid-template-columns: 1fr; gap: 2px; } }

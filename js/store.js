@@ -15,6 +15,7 @@ export const configCarregada = () => mode !== 'firebase' || cfgOk;
 const ouvintes = new Set();
 
 export const getMode = () => mode;
+export const getFb = () => fb;
 const avisa = (pend = false) => ouvintes.forEach(f => f(Object.values(cache.pacientes), cache.config, pend));
 function falha(e) { console.error(e); window.dispatchEvent(new CustomEvent('store-error', { detail: e })); }
 

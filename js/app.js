@@ -5,9 +5,10 @@ import {
   datasExames, ultimo, statusEx, serie, tendencia, sessoesFeitas, prescAtivas, acessoAtivo, categoriaAuto, CAT_TXT,
   textoPrescricao, resumoPresc, gerarEvolucao, gerarPassagem, gerarDocumento, lerTextoLaudo, acharNomeNoTexto, lerLaudoEstruturado, idadeDe,
 } from './util.js';
-import { NOME_APP, SUBTITULO, PERFIS_PADRAO } from './config.js';
+import { NOME_APP, SUBTITULO, PERFIS_PADRAO, DONOS } from './config.js';
 import { iniciarFundo } from './fundo.js';
 import { lerPdf } from './pdf.js';
+import * as E from './equipe.js';
 
 // =====================================================================
 // Estado
@@ -32,12 +33,78 @@ const emailAtual = () => (st.user?.email || '').toLowerCase();
 function perfil() {
   let loc = {}; try { loc = JSON.parse(lsGet('perfil', '{}')) || {}; } catch (e) {}
   const e = emailAtual();
-  return { ...(PERFIS_PADRAO[e] || {}), ...((st.config.medicos || {})[e] || {}), ...(S.getMode() === 'firebase' ? {} : loc) };
+  const eq = st.equipe && st.equipe[e] ? (({ nome, crm, rqe }) => Object.fromEntries(Object.entries({ nome, crm, rqe }).filter(([, v]) => v)))(st.equipe[e]) : {};
+  return { ...(PERFIS_PADRAO[e] || {}), ...((st.config.medicos || {})[e] || {}), ...eq, ...(S.getMode() === 'firebase' ? {} : loc) };
 }
 function salvarPerfil(d) {
   const e = emailAtual();
-  if (S.getMode() === 'firebase') S.saveConfig({ medicos: { ...(st.config.medicos || {}), [e]: d } });
+  if (S.getMode() === 'firebase') {
+    if (st.equipe && st.equipe[e]) E.salvarMembro(e, { nome: d.nome, crm: d.crm, rqe: d.rqe }).catch(() => {});
+    S.saveConfig({ medicos: { ...(st.config.medicos || {}), [e]: d } });
+  }
   else lsSet('perfil', JSON.stringify(d));
+}
+// ---------------- Equipe e papéis ----------------
+const ehDono = () => DONOS.includes(emailAtual()) || S.getMode() !== 'firebase';
+function membro() {
+  if (st.equipe === undefined) return { papel: ehDono() ? 'admin' : 'medico', ativo: true, carregando: true };
+  if (st.equipe === null) return { papel: ehDono() ? 'admin' : 'medico', ativo: true, legado: true };
+  const m = st.equipe[emailAtual()];
+  if (m) return ehDono() ? { ...m, papel: 'admin', ativo: true } : m;
+  if (ehDono()) return { papel: 'admin', ativo: true };
+  // e-mails fixos das regras (entram mesmo antes de a equipe ser montada)
+  return PERFIS_PADRAO[emailAtual()] ? { ...PERFIS_PADRAO[emailAtual()], papel: 'medico', ativo: true, fixo: true } : null;
+}
+const ehAdmin = () => membro()?.papel === 'admin';
+const podeEditar = () => { const m = membro(); return !!m && m.ativo !== false && m.papel !== 'leitura'; };
+const quem = () => ({ email: emailAtual(), nome: nomeUsuario() });
+const reg = (acao, p, o) => E.registrar(quem(), acao, p ? { id: p.id, nome: p.nome } : {}, o);
+function aoMudarEquipe() {
+  if (!st.user) return;
+  const m = membro();
+  // e-mail sem liberação (só vale quando as regras novas estão ativas)
+  if (st.equipe && (!m || m.ativo === false)) { telaBloqueio(m); return; }
+  if (st.bloqueado) { st.bloqueado = false; app.innerHTML = ''; montarShell(); route(); }
+  // primeira entrada do dono com as regras novas: cria a equipe a partir dos cadastros que já existem
+  if (st.equipe && ehDono() && !st._eqSemeada) {
+    st._eqSemeada = true;
+    const base = { [emailAtual()]: { papel: 'admin', ativo: true } };
+    for (const [e, d] of Object.entries({ ...PERFIS_PADRAO, ...(st.config.medicos || {}) })) base[E.chave(e)] = { ...d, papel: base[E.chave(e)]?.papel || 'medico', ativo: true };
+    for (const [e, d] of Object.entries(base)) if (!st.equipe[e]) E.salvarMembro(e, { ...(PERFIS_PADRAO[e] || {}), ...((st.config.medicos || {})[e] || {}), ...d, desde: new Date().toISOString() });
+  }
+  if (!st._logado) { st._logado = true; reg('entrou no sistema'); }
+  pedirTermo();
+  if ($('.shell')) { const ft = $('.side-foot .eu small'); if (ft) ft.textContent = registro() || 'Nefrologia'; if (st.view === 'mais') render(); }
+}
+function telaBloqueio(m) {
+  st.bloqueado = true; closeModal();
+  app.innerHTML = `<div class="login"><div class="logo-wrap"><img class="logo-ctr" src="assets/logo-ctr.png" alt="CTR"></div>
+    <h1>${m ? 'Acesso suspenso' : 'Acesso aguardando liberação'}</h1><p>${esc(st.user.email)}</p>
+    <div class="card"><div class="muted">${m ? 'Seu acesso foi suspenso pelo administrador da equipe.' : 'Sua senha foi criada, mas este e-mail ainda não foi liberado pelo administrador da equipe. Peça a liberação e entre de novo.'}</div>
+    <button class="btn block" id="sairb" style="margin-top:14px">Sair</button></div></div>`;
+  $('#sairb').onclick = () => S.logout();
+}
+function pedirTermo() {
+  const m = membro(); if (!m || m.carregando || $('#termo')) return;
+  const aceitoLocal = (() => { try { return localStorage.getItem('nefrohosp_termo_' + emailAtual()) === E.VERSAO_TERMO; } catch (e) { return false; } })();
+  if (m.termo === E.VERSAO_TERMO || aceitoLocal) return;
+  if (S.getMode() !== 'firebase' && !st._termoDemo) { st._termoDemo = true; } else if (S.getMode() !== 'firebase') return;
+  openModal({
+    title: 'Termo de confidencialidade',
+    body: `<div id="termo" class="termo"><p class="muted small">Antes de continuar, leia e aceite:</p><ol>${E.TERMO.map(t => `<li>${esc(t)}</li>`).join('')}</ol>
+      <p class="muted tiny">Versão ${E.VERSAO_TERMO}. O aceite fica registrado com seu nome, data e hora.</p></div>`,
+    foot: `<button class="btn ghost" id="trec">Sair</button><button class="btn" id="tok">${I.check}Li e aceito</button>`,
+    onMount: md => {
+      md.closest('.modal-bg').onclick = null;
+      $('[data-close]', md)?.remove();
+      $('#trec', md).onclick = () => { closeModal(); S.logout(); };
+      $('#tok', md).onclick = async () => {
+        try { localStorage.setItem('nefrohosp_termo_' + emailAtual(), E.VERSAO_TERMO); } catch (e) {}
+        if (st.equipe && st.equipe[emailAtual()]) await E.salvarMembro(emailAtual(), { termo: E.VERSAO_TERMO, aceiteEm: new Date().toISOString() }).catch(() => {});
+        reg('aceitou o termo de confidencialidade'); closeModal();
+      };
+    },
+  });
 }
 const nomeUsuario = () => perfil().nome || (st.user?.email && st.user.email !== 'demonstracao@local' ? st.user.email.split('@')[0] : 'Nefrologista');
 const registro = () => { const p = perfil(); return [p.crm ? `CRM ${p.crm}` : '', p.rqe ? `RQE ${p.rqe}` : ''].filter(Boolean).join(' - '); };
@@ -80,7 +147,13 @@ async function copiar(texto, ok = 'Copiado') {
   catch (e) { const ta = document.createElement('textarea'); ta.value = texto; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); toast(ok); }
 }
 // Grava e marca como "meu" para não redesenhar a tela enquanto a pessoa digita
-function salvar(p) { const id = S.savePaciente(p, autor()); st.meus.add(S.getPaciente(id).atualizadoEm); return id; }
+function salvar(p, acao) {
+  if (!podeEditar()) { toast('Seu perfil é somente leitura'); return p.id; }
+  const novo = !p.id;
+  const id = S.savePaciente(p, autor()); st.meus.add(S.getPaciente(id).atualizadoEm);
+  reg(acao || (novo ? 'cadastrou paciente' : 'atualizou paciente'), { id, nome: p.nome }, { agrupar: acao ? 0 : 10 * 60 * 1000 });
+  return id;
+}
 
 // =====================================================================
 // Ícones
@@ -120,10 +193,13 @@ async function start() {
   iniciarFundo($('#fundo'));
   try { await S.init(); }
   catch (e) { app.innerHTML = `<div class="login"><div class="notice bad">Não foi possível carregar (${esc(e.message)}). Verifique a internet e recarregue.</div></div>`; return; }
+  E.initEquipe({ mode: S.getMode(), fb: S.getFb(), app: 'hospitalar', ls: 'nefrohosp' });
   S.onAuth(u => {
     st.user = u;
-    if (!u) { renderLogin(); return; }
+    if (!u) { if (st._we) { st._we(); st._we = null; } st.equipe = undefined; renderLogin(); return; }
+    if (!st._we) st._we = E.watchEquipe(m => { st.equipe = m; aoMudarEquipe(); });
     if (!st._w) st._w = S.watch((ps, cfg, pend) => {
+      if (st.bloqueado) return;
       const antes = st.pacientes;
       st.pacientes = ps; st.config = cfg || {}; st.pend = pend;
       // Hospitais padrão: acrescenta no banco os que ainda não existem (primeiro acesso ou hospital novo)
@@ -155,7 +231,7 @@ function renderLogin() {
       <div class="f"><label>E-mail</label><input name="email" type="email" autocomplete="username" required></div>
       <div class="f"><label>Senha</label><input name="senha" type="password" autocomplete="current-password" required></div>
       <button class="btn block">Entrar</button>
-      <button type="button" class="linkbtn" id="esqueci">Esqueci minha senha</button>
+      <div class="lk2"><button type="button" class="linkbtn" id="esqueci">Esqueci minha senha</button><button type="button" class="linkbtn" id="primeiro">Primeiro acesso? Criar senha</button></div>
       <div class="avisos"><ul>
         <li>Acesso restrito à equipe autorizada. Os dados são confidenciais e protegidos pela LGPD (Lei 13.709/2018).</li>
         <li>Ferramenta de apoio: não substitui o prontuário nem a avaliação médica.</li>
@@ -165,7 +241,31 @@ function renderLogin() {
     e.preventDefault(); const f = e.target;
     try { await S.login(f.email.value, f.senha.value); } catch (er) { toast('E-mail ou senha incorretos'); }
   };
+  $('#primeiro').onclick = () => primeiroAcesso($('#flogin').email.value);
   $('#esqueci').onclick = async () => { const em = $('#flogin').email.value; if (!em) return toast('Digite o e-mail'); try { await S.resetSenha(em); toast('Enviamos um link para o e-mail'); } catch (e) { toast('Não foi possível enviar'); } };
+}
+
+function primeiroAcesso(em0 = '') {
+  openModal({
+    title: 'Primeiro acesso',
+    body: `<p class="muted small">Use o e-mail que o administrador da equipe liberou. A senha é sua: ninguém da clínica nem do suporte tem acesso a ela.</p>
+      <form id="fpa" class="fg1"><div class="f"><label>E-mail</label><input name="email" type="email" autocomplete="username" required value="${esc(em0)}"></div>
+      <div class="f"><label>Crie uma senha (mínimo 8 caracteres)</label><input name="s1" type="password" autocomplete="new-password" minlength="8" required></div>
+      <div class="f"><label>Repita a senha</label><input name="s2" type="password" autocomplete="new-password" minlength="8" required></div></form>`,
+    foot: `<button class="btn ghost" data-close>Cancelar</button><button class="btn" id="pacria">Criar senha e entrar</button>`,
+    onMount: md => {
+      $('#pacria', md).onclick = async () => {
+        const f = $('#fpa', md); if (!f.reportValidity()) return;
+        if (f.s1.value !== f.s2.value) return toast('As senhas não conferem');
+        if (f.s1.value.length < 8) return toast('A senha precisa ter pelo menos 8 caracteres');
+        try { await E.criarConta(f.email.value, f.s1.value); closeModal(); toast('Senha criada'); }
+        catch (er) {
+          const c = er?.code || '';
+          toast(c.includes('email-already-in-use') ? 'Este e-mail já tem senha. Use "Entrar" ou "Esqueci minha senha".' : c.includes('weak-password') ? 'Senha fraca: use pelo menos 8 caracteres' : c.includes('invalid-email') ? 'E-mail inválido' : 'Não foi possível criar a senha agora');
+        }
+      };
+    },
+  });
 }
 
 // =====================================================================
@@ -395,10 +495,10 @@ function formPaciente(p = null) {
         const d = lerForm(f); d.nome = up(d.nome);
         if (novo) {
           const np = { ...d, hosp: st.hosp, status: 'acomp', categoria: 'sem', exames: {}, aval: {}, prescricoes: [], sessoes: [], acessos: [], evolucoes: [], sorologias: {}, hist: [], aval1: hojeISO(), novoParecer: hojeISO(), criadoEm: new Date().toISOString() };
-          const id = S.savePaciente(np, autor()); closeModal(); location.hash = `#/p/${id}/hoje`; toast('Paciente cadastrado');
+          const id = salvar(np, 'cadastrou paciente'); closeModal(); location.hash = `#/p/${id}/hoje`; toast('Paciente cadastrado');
         } else {
           if ((d.setor !== p.setor || d.leito !== p.leito) && p.setor) { p.hist = [...(p.hist || []), { data: hojeISO(), de: `${p.setor} ${p.leito || ''}`.trim(), para: `${d.setor} ${d.leito || ''}`.trim() }]; }
-          Object.assign(p, d); S.savePaciente(p, autor()); closeModal(); render(); toast('Salvo');
+          Object.assign(p, d); salvar(p, 'editou identificação'); closeModal(); render(); toast('Salvo');
         }
       };
     },
@@ -430,6 +530,7 @@ function vFicha(v) {
     <div class="tabs" role="tablist">${TABS.map(t => `<a href="#/p/${p.id}/${t[0]}" class="${st.tab === t[0] ? 'on' : ''}">${t[1]}</a>`).join('')}</div>
     <div id="tabc"></div></div>`;
   $('#editid').onclick = () => formPaciente(p);
+  reg('abriu a ficha', p, { agrupar: 30 * 60 * 1000 });
   const t = $('.tabs a.on', v); if (t) t.scrollIntoView({ inline: 'center', block: 'nearest' });
   ligaSwipe($('.fh', v), ant, prox);
   ({ hoje: tHoje, cadastro: tCadastro, exames: tExames, dialise: tDialise, acessos: tAcessos, evolucoes: tEvolucoes, documentos: tDocumentos }[st.tab] || tHoje)($('#tabc'), p);
@@ -612,7 +713,7 @@ function tCadastro(c, p) {
     catch (e) { toast('Permita o acesso à área de transferência ou cole manualmente'); f.resumo.focus(); }
   };
   $$('[data-sor]', c).forEach(b => b.onclick = () => { p.sorologias = { ...(p.sorologias || {}), [$('#sorx').value]: { res: b.dataset.sor, data: $('#sord').value } }; salvar(p); render(); });
-  $('#excluir', c).onclick = async () => { if (await confirmar(`Excluir ${p.nome} e todos os registros? Não dá para desfazer.`)) { S.deletePaciente(p.id); location.hash = '#/'; toast('Paciente excluído'); } };
+  $('#excluir', c).onclick = async () => { if (await confirmar(`Excluir ${p.nome} e todos os registros? Não dá para desfazer.`)) { if (!podeEditar()) return toast('Seu perfil é somente leitura'); reg('excluiu paciente', p); S.deletePaciente(p.id); location.hash = '#/'; toast('Paciente excluído'); } };
 }
 
 // ---------------- Aba EXAMES ----------------
@@ -723,7 +824,7 @@ function formPresc(p, x) {
         const np = { ...d, id: S.novoId(), status: 'confirmada', por: autor(), emTxt: agoraTxt() };
         p.prescricoes = [...(p.prescricoes || []), np];
         if (!p.catManual) p.categoria = 'dialise';
-        salvar(p); closeModal(); render(); toast('Prescrição confirmada');
+        salvar(p, 'prescreveu diálise'); closeModal(); render(); toast('Prescrição confirmada');
       };
     },
   });
@@ -745,7 +846,7 @@ function formSessao(p, s) {
         const d = { ...s, ...lerForm($('#fs', m)), ...val, por: autor(), emTxt: agoraTxt() };
         if (novo) d.id = S.novoId();
         p.sessoes = [...(p.sessoes || []).filter(x => x.id !== d.id), d];
-        salvar(p); closeModal(); render(); toast('Sessão registrada');
+        salvar(p, 'registrou sessão de diálise'); closeModal(); render(); toast('Sessão registrada');
       };
       const del = $('#dels', m); if (del) del.onclick = async () => { if (!await confirmar('Apagar este registro?', { ok: 'Apagar' })) return; p.sessoes = p.sessoes.filter(x => x.id !== s.id); salvar(p); closeModal(); render(); };
     },
@@ -793,11 +894,11 @@ function tEvolucoes(c, p) {
   $('#gerar', c).onclick = () => { t.value = gerarEvolucao(p, data, assinatura()); t.readOnly = true; if (p.rascunho) { delete p.rascunho; salvar(p); } toast('Evolução gerada com os dados atuais'); };
   $('#editar', c).onclick = () => { t.readOnly = false; t.focus(); };
   t.oninput = () => { clearTimeout(t._t); t._t = setTimeout(() => { p.rascunho = { data, texto: t.value.replace(/[–—]/g, '-') }; salvar(p); }, 800); };
-  $('#copev', c).onclick = () => copiar(t.value.replace(/[–—]/g, '-'), 'Evolução copiada');
+  $('#copev', c).onclick = () => { copiar(t.value.replace(/[–—]/g, '-'), 'Evolução copiada'); reg('copiou evolução', p, { agrupar: 10 * 60 * 1000 }); };
   $('#confev', c).onclick = () => {
     const v = (p.evolucoes || []).filter(e => e.data === data).length + 1;
     p.evolucoes = [...(p.evolucoes || []), { data, versao: v, texto: t.value.replace(/[–—]/g, '-'), autor: autor(), em: new Date().toISOString(), emTxt: agoraTxt() }];
-    delete p.rascunho; salvar(p); render(); toast(`Evolução registrada (versão ${v})`);
+    delete p.rascunho; salvar(p, 'registrou evolução'); render(); toast(`Evolução registrada (versão ${v})`);
   };
   $$('[data-cpe]', c).forEach(b => b.onclick = () => copiar(conf[+b.dataset.cpe].texto, 'Evolução copiada'));
 }
@@ -814,7 +915,7 @@ function tDocumentos(c, p) {
   $$('textarea[name]', c).forEach(el => el.oninput = () => { p.docInfo = { ...(p.docInfo || {}), [el.name]: el.value }; gera(); clearTimeout(el._t); el._t = setTimeout(() => salvar(p), 700); });
   gera();
   $('#cpdoc', c).onclick = () => copiar($('#tdoc', c).value, 'Documento copiado');
-  $('#cfdoc', c).onclick = () => { p.documentos = [...(p.documentos || []), { texto: $('#tdoc', c).value, autor: autor(), emTxt: agoraTxt() }]; salvar(p); render(); toast('Documento registrado'); };
+  $('#cfdoc', c).onclick = () => { p.documentos = [...(p.documentos || []), { texto: $('#tdoc', c).value, autor: autor(), emTxt: agoraTxt() }]; salvar(p, 'registrou documento de transferência/alta'); render(); toast('Documento registrado'); };
 }
 
 // =====================================================================
@@ -856,7 +957,7 @@ function vPassagem(v) {
   $('#dp').onchange = e => { o.data = e.target.value; render(); };
   $$('[data-t]', v).forEach(b => b.onclick = () => { o.tipo = b.dataset.t; render(); });
   $$('[data-n]', v).forEach(b => b.onclick = () => { o.nome = b.dataset.n; render(); });
-  $('#cpp').onclick = () => copiar($('#tpass').value, 'Passagem copiada');
+  $('#cpp').onclick = () => { copiar($('#tpass').value, 'Passagem copiada'); reg('copiou passagem de plantão'); };
 }
 
 // =====================================================================
@@ -883,7 +984,7 @@ function vImportar(v) {
         if (l.includes(';')) [leito, nome, idade, setor, diag] = l.split(';').map(s => s.trim());
         else { const m = l.match(/leito\s*(\S+)\s*[-:]\s*(.+)/i); if (!m) continue; leito = m[1]; nome = m[2]; }
         if (!nome) continue;
-        S.savePaciente({ nome: up(nome), leito, idade: num(idade), setor: setor || 'Sem setor', diagAtuais: diag || '', hosp: st.hosp, status: 'acomp', categoria: 'sem', sexo: 'M', exames: {}, aval: {}, prescricoes: [], sessoes: [], acessos: [], evolucoes: [], sorologias: {}, hist: [], aval1: hojeISO(), novoParecer: hojeISO(), criadoEm: new Date().toISOString() }, autor()); n++;
+        salvar({ nome: up(nome), leito, idade: num(idade), setor: setor || 'Sem setor', diagAtuais: diag || '', hosp: st.hosp, status: 'acomp', categoria: 'sem', sexo: 'M', exames: {}, aval: {}, prescricoes: [], sessoes: [], acessos: [], evolucoes: [], sorologias: {}, hist: [], aval1: hojeISO(), novoParecer: hojeISO(), criadoEm: new Date().toISOString() }, 'cadastrou paciente (importação de lista)'); n++;
       }
       toast(`${n} paciente(s) importado(s)`); if (n) location.hash = '#/';
     };
@@ -1000,7 +1101,7 @@ function resumoLaudos(itens) {
             p = novoPacienteDe({ ...it.L.paciente, ...f }); novos++;
           }
           juntarExames(p, it.L.porData);
-          ultimo = { id: salvar(p), hosp: p.hosp };
+          ultimo = { id: salvar(p, it.achado ? 'importou laudo' : 'cadastrou paciente pelo laudo'), hosp: p.hosp };
           if (chave) criados[chave] = ultimo.id;
         }
         closeModal();
@@ -1063,7 +1164,7 @@ function revisarImport(L, texto, pidEscolhido, origem) {
           if (Object.keys(r).length) ex[d] = r;
         });
         p.exames = ex;
-        const id = salvar(p);
+        const id = salvar(p, 'importou laudo');
         if (p.hosp && p.hosp !== st.hosp) { st.hosp = p.hosp; lsSet('hosp', st.hosp); montarShell(); }
         closeModal(); toast(`Laudo salvo em ${p.nome}`); location.hash = `#/p/${id}/hoje`;
       };
@@ -1096,14 +1197,92 @@ function vMais(v) {
     <section class="card"><h3>Escala de plantonistas - ${esc(hospital().sigla)}</h3><div class="fg">${[-1, 0, 1, 2, 3].map(n => inp('e' + n, `${fmtD(hojeISO(n))}${n === 0 ? ' (hoje)' : ''}`, esc_[hojeISO(n)] || '')).join('')}</div><button class="btn sm" id="oke">Salvar escala</button></section>
     <section class="card"><h3>Hospitais</h3>${(st.config.hospitais || []).map(h => `<div class="rec"><b>${esc(h.sigla)}</b> - ${esc(h.nome)}</div>`).join('')}
       <div class="g3">${inp('hs', 'Sigla', '')}${inp('hn', 'Nome', '', { cls: 'grow' })}<button class="btn sm" id="okh">Adicionar</button></div></section>
+    ${secaoEquipe()}
     <section class="card"><div class="muted small">${S.getMode() === 'firebase' ? `Conectado como ${esc(st.user.email)}.` : 'Modo demonstração: pacientes fictícios, dados só neste aparelho.'}</div>
       <div class="btnrow">${S.getMode() === 'firebase' ? `<button class="btn ghost" id="sair">${I.sair}Sair</button>` : `<button class="btn ghost" id="reset">Restaurar dados de demonstração</button>`}</div></section>
     <div class="rodape"><img src="assets/logo-ctr.png" alt=""><div><div class="small">CTR - Clínica de Tratamento Renal · Cuiabá</div><ul><li>Dados confidenciais protegidos pela LGPD (Lei 13.709/2018). Acesso restrito à equipe autorizada.</li><li>Ferramenta de apoio: não substitui o prontuário nem a avaliação médica.</li></ul></div></div></div>`;
   $('#editperf').onclick = () => formPerfil();
   $('#oke').onclick = () => { const e = { ...escalaHosp() }; [-1, 0, 1, 2, 3].forEach(n => { const val = $(`[name=e${n}]`).value.trim(); if (val) e[hojeISO(n)] = val; else delete e[hojeISO(n)]; }); S.saveConfig({ escalas: { ...(st.config.escalas || {}), [st.hosp]: e } }); toast('Escala salva'); };
   $('#okh').onclick = () => { const s = $('[name=hs]').value.trim(), n = $('[name=hn]').value.trim(); if (!s || !n) return toast('Preencha sigla e nome'); S.saveConfig({ hospitais: [...(st.config.hospitais || []), { id: S.novoId(), sigla: s.toUpperCase(), nome: n }] }); montarShell(); render(); };
+  ligaEquipe(v);
   const sa = $('#sair'); if (sa) sa.onclick = () => S.logout();
   const rs = $('#reset'); if (rs) rs.onclick = async () => { if (await confirmar('Apagar as alterações e voltar aos pacientes fictícios?')) { S.resetDemo(); toast('Demonstração restaurada'); } };
+}
+// ---------------- Administração: equipe, registro de atividades e exportação ----------------
+const fmtDH = iso => { if (!iso) return ''; const d = new Date(iso); if (isNaN(d)) return String(iso); const z = n => String(n).padStart(2, '0'); return `${z(d.getDate())}/${z(d.getMonth() + 1)}/${d.getFullYear()} ${z(d.getHours())}:${z(d.getMinutes())}`; };
+const papelNome = k => (E.PAPEIS.find(x => x[0] === k) || [k, k])[1];
+function secaoEquipe() {
+  const m = membro();
+  const minha = `<section class="card"><h3>Seu acesso</h3><div class="kv"><div><span class="k">Perfil</span><span class="v">${esc(papelNome(m?.papel || 'medico'))}</span></div>
+    <div><span class="k">Termo de confidencialidade</span><span class="v">${m?.termo === E.VERSAO_TERMO || (() => { try { return localStorage.getItem('nefrohosp_termo_' + emailAtual()) === E.VERSAO_TERMO; } catch (e) { return false; } })() ? `aceito${m?.aceiteEm ? ' em ' + esc(fmtDH(m.aceiteEm)) : ''}` : 'pendente'}</span></div></div>
+    <button class="linkbtn" id="vertermo">Ler o termo</button></section>`;
+  if (!ehAdmin()) return minha;
+  if (st.equipe === null) return minha + `<section class="card"><h3>Equipe</h3><div class="notice">O controle de equipe fica disponível quando as novas regras de segurança forem publicadas no Firebase. Até lá, o acesso segue pela lista de e-mails autorizados.</div></section>` + secaoExport();
+  const eq = Object.values(st.equipe || {}).sort((a, b) => (a.ativo === false) - (b.ativo === false) || String(a.nome || a.email).localeCompare(String(b.nome || b.email)));
+  return minha + `<section class="card"><h3>Equipe <button class="btn sm" id="addm">${I.mais1}Adicionar</button></h3>
+    <div class="muted small">Cada pessoa entra com o próprio e-mail. Depois de adicionada aqui, ela abre o sistema, toca em <b>Primeiro acesso? Criar senha</b> e cria a senha dela.</div>
+    <div class="eq">${eq.map(x => `<div class="eq-r${x.ativo === false ? ' off' : ''}"><div><b>${esc(x.nome || x.email)}</b><small>${esc(x.email)}${x.crm ? ' · CRM ' + esc(x.crm) : ''}</small></div>
+      <span class="tag">${esc(papelNome(x.papel))}</span><span class="tag ${x.termo === E.VERSAO_TERMO ? 'ok' : 'pend'}">${x.termo === E.VERSAO_TERMO ? 'termo aceito' : 'termo pendente'}</span>
+      ${x.ativo === false ? '<span class="tag off">suspenso</span>' : ''}<button class="btn sm sec" data-edm="${esc(x.email)}">${I.lapis}Editar</button></div>`).join('') || '<div class="muted small">Nenhum membro ainda.</div>'}</div></section>
+    <section class="card"><h3>Registro de atividades <button class="btn sm sec" id="veraud">Ver registro</button></h3><div class="muted small">Quem entrou, abriu fichas, registrou evoluções, importou laudos ou exportou dados, com data e hora. Só administradores veem.</div><div id="audbox"></div></section>` + secaoExport();
+}
+const secaoExport = () => `<section class="card"><h3>Exportar dados</h3><div class="muted small">Cópia de segurança e portabilidade (LGPD art. 18). O arquivo contém dados de saúde: guarde em local protegido e não envie por aplicativos de mensagem.</div>
+  <div class="btnrow"><button class="btn sm sec" data-exp="json">Backup completo (JSON)</button><button class="btn sm sec" data-exp="pac">Pacientes (planilha CSV)</button><button class="btn sm sec" data-exp="exa">Exames (planilha CSV)</button></div></section>`;
+function ligaEquipe(v) {
+  const vt = $('#vertermo', v); if (vt) vt.onclick = () => openModal({ title: 'Termo de confidencialidade', body: `<div class="termo"><ol>${E.TERMO.map(t => `<li>${esc(t)}</li>`).join('')}</ol><p class="muted tiny">Versão ${E.VERSAO_TERMO}.</p></div>`, foot: '<button class="btn" data-close>Fechar</button>' });
+  const am = $('#addm', v); if (am) am.onclick = () => formMembro();
+  $$('[data-edm]', v).forEach(b => b.onclick = () => formMembro(st.equipe[b.dataset.edm]));
+  const va = $('#veraud', v); if (va) va.onclick = async () => {
+    const box = $('#audbox', v); box.innerHTML = '<div class="muted small">Carregando...</div>';
+    try {
+      const r = await E.lerAuditoria(300); st._aud = r;
+      box.innerHTML = r.length ? `<div class="aud-f"><input id="audq" placeholder="Filtrar por pessoa, paciente ou ação"><button class="btn sm sec" id="audcsv">Baixar CSV</button></div><div class="aud" id="audl"></div>` : '<div class="muted small">Nenhuma atividade registrada ainda.</div>';
+      const pinta = q => { const l = $('#audl', box); if (!l) return; const t = q.trim().toLowerCase(); l.innerHTML = r.filter(x => !t || `${x.nome} ${x.email} ${x.acao} ${x.alvoNome}`.toLowerCase().includes(t)).slice(0, 300).map(x => `<div class="aud-r"><span class="aud-t">${esc(fmtDH(x.quando))}</span><span><b>${esc(x.nome || x.email)}</b> ${esc(x.acao)}${x.alvoNome ? ` - <i>${esc(x.alvoNome)}</i>` : ''}</span><span class="aud-a">${esc(x.aparelho || '')}</span></div>`).join(''); };
+      pinta(''); const q = $('#audq', box); if (q) q.oninput = () => pinta(q.value);
+      const ac = $('#audcsv', box); if (ac) ac.onclick = () => { E.baixar(`registro-atividades-${hojeISO()}.csv`, E.csv([['Data/hora', 'Nome', 'E-mail', 'Ação', 'Paciente', 'Aparelho'], ...r.map(x => [fmtDH(x.quando), x.nome, x.email, x.acao, x.alvoNome, x.aparelho])]), 'text/csv'); reg('exportou o registro de atividades'); };
+    } catch (e) { box.innerHTML = '<div class="notice">Não foi possível ler o registro. Confira se as novas regras de segurança já foram publicadas.</div>'; }
+  };
+  $$('[data-exp]', v).forEach(b => b.onclick = () => exportar(b.dataset.exp));
+}
+function formMembro(x) {
+  const novo = !x; x = x || { papel: 'medico', ativo: true };
+  const self = x.email === emailAtual();
+  openModal({
+    title: novo ? 'Adicionar à equipe' : 'Editar membro',
+    body: `<form id="fm" class="fg1">${inp('email', 'E-mail de login', x.email || '', { type: 'email', attrs: novo ? 'required' : 'readonly' })}${inp('nome', 'Nome completo', x.nome || '')}
+      <div class="g2">${inp('crm', 'CRM (se médico)', x.crm || '')}${inp('rqe', 'RQE', x.rqe || '')}</div>
+      <div class="f"><label>Perfil de acesso</label><div class="papeis">${E.PAPEIS.map(p => `<label class="papel"><input type="radio" name="papel" value="${p[0]}" ${x.papel === p[0] ? 'checked' : ''} ${self ? 'disabled' : ''}><span><b>${p[1]}</b><small>${p[2]}</small></span></label>`).join('')}</div></div>
+      ${novo || self ? '' : `<label class="chk"><input type="checkbox" name="ativo" ${x.ativo === false ? '' : 'checked'}> Acesso ativo (desmarque para suspender, por exemplo quando a pessoa sai da equipe)</label>`}</form>`,
+    foot: `<button class="btn ghost" data-close>Cancelar</button><button class="btn" id="okm">${I.check}Salvar</button>`,
+    onMount: md => {
+      $('#okm', md).onclick = async () => {
+        const f = $('#fm', md); const em = E.chave(f.email.value);
+        if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) return toast('Informe um e-mail válido');
+        if (novo && st.equipe?.[em]) return toast('Este e-mail já está na equipe');
+        const d = { nome: up(f.nome.value.trim()), crm: f.crm.value.trim(), rqe: f.rqe.value.trim(), papel: self ? 'admin' : (f.papel.value || 'medico'), ativo: f.ativo ? f.ativo.checked : true };
+        if (novo) { d.desde = new Date().toISOString(); d.adicionadoPor = emailAtual(); }
+        try {
+          await E.salvarMembro(em, d); closeModal();
+          reg(novo ? `adicionou ${em} à equipe (${papelNome(d.papel)})` : !d.ativo && x.ativo !== false ? `suspendeu o acesso de ${em}` : `alterou o cadastro de ${em} (${papelNome(d.papel)})`);
+          if (S.getMode() !== 'firebase') { st.equipe = { ...(st.equipe || {}), [em]: { ...(st.equipe?.[em] || {}), ...d, email: em } }; render(); }
+          toast(novo ? 'Adicionado. Avise a pessoa para criar a senha em "Primeiro acesso".' : 'Salvo');
+        } catch (e) { toast('Não foi possível salvar'); }
+      };
+    },
+  });
+}
+function exportar(tipo) {
+  const ps = st.pacientes; const hn = id => (st.config.hospitais || []).find(h => h.id === id)?.sigla || id || '';
+  if (tipo === 'json') E.baixar(`backup-nefrologia-hospitalar-${hojeISO()}.json`, JSON.stringify({ app: 'nefrologia-hospitalar', geradoEm: new Date().toISOString(), por: emailAtual(), config: st.config, pacientes: ps }, null, 1));
+  if (tipo === 'pac') E.baixar(`pacientes-${hojeISO()}.csv`, E.csv([['Nome', 'Hospital', 'Setor', 'Leito', 'Idade', 'Sexo', 'Status', 'Categoria', 'Diagnósticos', 'Primeira avaliação', 'Evoluções', 'Sessões de diálise', 'Atualizado em'],
+    ...ps.map(p => [p.nome, hn(p.hosp), p.setor, p.leito, p.idade, p.sexo, p.status, p.categoria, p.diagAtuais, p.aval1, (p.evolucoes || []).length, (p.sessoes || []).length, p.atualizadoEm])]), 'text/csv');
+  if (tipo === 'exa') {
+    const ks = C.EXAMES.map(e => e.k); const rows = [];
+    for (const p of ps) for (const [d, vals] of Object.entries(p.exames || {}).sort()) rows.push([p.nome, hn(p.hosp), d, ...ks.map(k => vals?.[k] ?? '')]);
+    E.baixar(`exames-${hojeISO()}.csv`, E.csv([['Paciente', 'Hospital', 'Data', ...C.EXAMES.map(e => `${e.n}${e.u ? ' (' + e.u + ')' : ''}`)], ...rows]), 'text/csv');
+  }
+  reg(`exportou dados (${tipo === 'json' ? 'backup completo' : tipo === 'pac' ? 'pacientes' : 'exames'})`);
+  toast('Arquivo gerado');
 }
 function vCalc(v) {
   const F = st.calcSexo === 'F';

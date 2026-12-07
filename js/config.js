@@ -28,3 +28,4 @@ export const SUBTITULO = 'CTR - Cuiabá';
 export const PERFIS_PADRAO = {
   'nefro.josemuniz@gmail.com': { nome: 'JOSE CARLOS DE LIMA MUNIZ', crm: '10509/MT', rqe: '5124' },
 };
+export const DONOS = ['rapha.nogueira98@gmail.com'];

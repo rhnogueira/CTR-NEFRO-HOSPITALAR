@@ -1,15 +1,47 @@
 rules_version = '2';
-// Só entra quem tem login E está na lista de e-mails autorizados.
-// Para liberar alguém: crie o usuário em Authentication e acrescente o e-mail aqui.
+// Nefrologia Hospitalar - CTR Cuiabá
+// Acesso por equipe: só entra quem tem login E está ativo na coleção "equipe".
+// O dono (abaixo) é sempre administrador. Os e-mails "fixos" continuam entrando
+// mesmo antes de a equipe ser montada, para ninguém ficar sem acesso na troca de regras.
+// Para liberar alguém: Mais > Equipe > Adicionar (no próprio aplicativo).
 service cloud.firestore {
   match /databases/{database}/documents {
-    function autorizado() {
-      return request.auth != null && request.auth.token.email in [
-        'rapha.nogueira98@gmail.com',
-        'nefro.josemuniz@gmail.com'
-      ];
+    function email() { return request.auth.token.email.lower(); }
+    function logado() { return request.auth != null && request.auth.token.email != null; }
+    function dono() { return logado() && email() in ['rapha.nogueira98@gmail.com']; }
+    function fixo() { return logado() && email() in ['nefro.josemuniz@gmail.com']; }
+    function temCadastro() { return exists(/databases/$(database)/documents/equipe/$(email())); }
+    function m() { return get(/databases/$(database)/documents/equipe/$(email())).data; }
+    function membro() {
+      return dono() || (logado() && temCadastro() && m().ativo == true)
+        || (fixo() && !temCadastro());
     }
-    match /internacoes/{id} { allow read, write: if autorizado(); }
-    match /config/{doc} { allow read, write: if autorizado(); }
+    function admin() { return dono() || (logado() && temCadastro() && m().ativo == true && m().papel == 'admin'); }
+    function edita() {
+      return dono() || (fixo() && !temCadastro())
+        || (logado() && temCadastro() && m().ativo == true && m().papel in ['admin', 'medico', 'enfermagem']);
+    }
+
+    match /internacoes/{id} {
+      allow read: if membro();
+      allow write: if edita();
+    }
+    match /config/{doc} {
+      allow read: if membro();
+      allow write: if edita();
+    }
+    match /equipe/{e} {
+      allow read: if membro() || (logado() && email() == e);
+      allow create, delete: if admin();
+      allow update: if admin()
+        || (logado() && email() == e && resource.data.ativo == true
+            && request.resource.data.diff(resource.data).affectedKeys()
+               .hasOnly(['aceiteEm', 'termo', 'ultimoAcesso', 'nome', 'crm', 'rqe']));
+    }
+    match /auditoria/{id} {
+      allow create: if membro() && request.resource.data.email == email();
+      allow read: if admin();
+      allow update, delete: if false;
+    }
   }
 }
