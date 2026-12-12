@@ -177,7 +177,7 @@ const I = {
   sol: sv('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>'),
   busca: sv('<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4-4"/>'),
   alerta: sv('<path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17h.01"/>'),
-  mais1: sv('<path d="M12 5v14M5 12h14"/>'), x: sv('<path d="M6 6l12 12M18 6L6 18"/>'),
+  mais1: sv('<path d="M12 5v14M5 12h14"/>'), kebab: sv('<circle cx="12" cy="5" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="12" cy="19" r="1.4"/>'), lixo: sv('<path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 002 2h6a2 2 0 002-2l1-12M9 7V4h6v3"/>'), x: sv('<path d="M6 6l12 12M18 6L6 18"/>'),
   check: sv('<path d="M5 12.5l4.5 4.5L19 7"/>'), repetir: sv('<path d="M4 12a8 8 0 0 1 14-5.3L20 9"/><path d="M20 4v5h-5M20 12a8 8 0 0 1-14 5.3L4 15"/><path d="M4 20v-5h5"/>'),
   leito: sv('<path d="M3 18V7M21 18v-5a3 3 0 0 0-3-3h-8v8"/><path d="M3 14h18"/><circle cx="6.5" cy="11" r="1.6"/>'),
   grafico: sv('<path d="M4 19h16"/><path d="M5 15l4-4 3 3 6-7"/>'),
@@ -488,8 +488,9 @@ function formPaciente(p = null) {
       ${inp('prontuario', 'Prontuário', p.prontuario)}${inp('admissao', 'Admissão hospitalar', p.admissao || hojeISO(), { type: 'date' })}
       ${novo ? ta('diagAtuais', 'Diagnóstico / motivo do parecer', '', { rows: 2 }) : ''}
       <datalist id="setores">${C.SETORES.map(s => `<option value="${esc(s)}">`).join('')}</datalist></form>`,
-    foot: `<button class="btn ghost" data-close>Cancelar</button><button class="btn" id="okp">${novo ? 'Cadastrar' : 'Salvar'}</button>`,
+    foot: `${novo ? '' : `<button class="btn ghost danger-t" id="delp">${I.lixo}Excluir</button><span style="flex:1"></span>`}<button class="btn ghost" data-close>Cancelar</button><button class="btn" id="okp">${novo ? 'Cadastrar' : 'Salvar'}</button>`,
     onMount: m => {
+      const dp = $('#delp', m); if (dp) dp.onclick = () => { closeModal(); setTimeout(() => excluirPaciente(p), 60); };
       $('#okp', m).onclick = () => {
         const f = $('#fp', m); if (!f.reportValidity()) return;
         const d = lerForm(f); d.nome = up(d.nome);
@@ -525,16 +526,69 @@ function vFicha(v) {
         <div class="fh-m">${p.idade ? p.idade + ' anos · ' : ''}${esc(p.setor || '')}${p.leito ? ' - Leito ' + esc(p.leito) : ''}${i >= 0 ? ` · ${i + 1}/${L.length}` : ''}</div>
         <span class="cat ${cat}">${CAT_TXT[cat]}</span>${!C.ATIVOS.includes(p.status || 'acomp') ? ` <span class="cat sem">${esc((C.STATUS.find(s => s[0] === p.status) || [])[1] || '')}</span>` : ''}</div>
       <a class="iconbtn" href="${prox ? `#/p/${prox.id}/${st.tab}` : '#'}" aria-label="Próximo paciente" ${prox ? '' : 'aria-disabled="true" style="opacity:.25;pointer-events:none"'}>${I.prox}</a>
-      <span class="fh-lista"></span>
+      <button class="iconbtn fh-lista" id="fmenu" aria-label="Opções do paciente">${I.kebab}</button>
     </div>
     <div class="tabs" role="tablist">${TABS.map(t => `<a href="#/p/${p.id}/${t[0]}" class="${st.tab === t[0] ? 'on' : ''}">${t[1]}</a>`).join('')}</div>
-    <div id="tabc"></div></div>`;
+    <div id="tabc"></div>
+    ${st.tab !== 'hoje' && L.length > 1 ? `<div class="pnav">${navPacHtml(ant, prox, i, L.length)}</div>` : ''}</div>`;
   $('#editid').onclick = () => formPaciente(p);
+  $('#fmenu').onclick = () => menuPaciente(p);
   reg('abriu a ficha', p, { agrupar: 30 * 60 * 1000 });
   const t = $('.tabs a.on', v); if (t) t.scrollIntoView({ inline: 'center', block: 'nearest' });
   ligaSwipe($('.fh', v), ant, prox);
   ({ hoje: tHoje, cadastro: tCadastro, exames: tExames, dialise: tDialise, acessos: tAcessos, evolucoes: tEvolucoes, documentos: tDocumentos }[st.tab] || tHoje)($('#tabc'), p);
 }
+// Barra de navegação entre pacientes (anterior / próximo, com nome)
+const curtoNome = n => { const w = String(n || '').trim().split(/\s+/); return w.length > 2 ? `${w[0]} ${w[w.length - 1]}` : w.join(' '); };
+function navPacHtml(ant, prox, i, n) {
+  const b = (x, dir) => x
+    ? `<a class="pn ${dir}" href="#/p/${x.id}/${st.tab}">${dir === 'ant' ? I.voltar : ''}<span><small>${dir === 'ant' ? 'Anterior' : 'Próximo'}${x.leito ? ' · leito ' + esc(x.leito) : ''}</small><b>${esc(curtoNome(x.nome))}</b></span>${dir === 'prox' ? I.prox : ''}</a>`
+    : `<span class="pn ${dir} off"><span><small>${dir === 'ant' ? 'Anterior' : 'Próximo'}</small><b>${dir === 'ant' ? 'início da lista' : 'fim da lista'}</b></span></span>`;
+  return `<div class="pnav-in">${b(ant, 'ant')}<span class="pn-i">${i + 1}/${n}</span>${b(prox, 'prox')}</div>`;
+}
+function menuPaciente(p) {
+  openModal({
+    title: p.nome,
+    body: `<div class="mlist">
+      <button class="mi" id="mi-ed">${I.lapis}<span><b>Editar identificação</b><small>nome, idade, setor, leito, prontuário</small></span></button>
+      <button class="mi" id="mi-st">${I.check}<span><b>Alta, transferência ou óbito</b><small>tira o paciente da lista ativa, sem apagar o histórico</small></span></button>
+      <button class="mi danger" id="mi-del">${I.lixo}<span><b>Excluir paciente</b><small>apaga o cadastro e todos os registros</small></span></button></div>`,
+    onMount: m => {
+      $('#mi-ed', m).onclick = () => { closeModal(); setTimeout(() => formPaciente(p), 60); };
+      $('#mi-st', m).onclick = () => { closeModal(); setTimeout(() => mudarStatus(p), 60); };
+      $('#mi-del', m).onclick = () => { closeModal(); setTimeout(() => excluirPaciente(p), 60); };
+    },
+  });
+}
+function mudarStatus(p) {
+  openModal({
+    title: 'Situação do paciente',
+    body: `<div class="mlist">${C.STATUS.map(s => `<button class="mi ${p.status === s[0] || (!p.status && s[0] === 'acomp') ? 'on' : ''}" data-st="${s[0]}"><span><b>${esc(s[1])}</b></span></button>`).join('')}</div>`,
+    onMount: m => $$('[data-st]', m).forEach(b => b.onclick = () => {
+      const novo = b.dataset.st; const sai = !C.ATIVOS.includes(novo) && C.ATIVOS.includes(p.status || 'acomp');
+      const { prox, ant } = vizinhos();
+      p.status = novo; if (sai) p.desfecho = hojeISO();
+      salvar(p, `mudou a situação para "${(C.STATUS.find(x => x[0] === novo) || [])[1]}"`); closeModal();
+      toast(sai ? 'Paciente saiu da lista ativa (fica em Pacientes antigos)' : 'Situação atualizada');
+      if (sai) { const alvo = prox || ant; location.hash = alvo ? `#/p/${alvo.id}/${st.tab}` : '#/'; } else render();
+    }),
+  });
+}
+async function excluirPaciente(p) {
+  if (!podeEditar()) return toast('Seu perfil é somente leitura');
+  if (!await confirmar(`Excluir ${p.nome} e todos os registros (exames, evoluções, diálises)? Não dá para desfazer. Para tirar da lista sem apagar, use "Alta, transferência ou óbito".`, { ok: 'Excluir definitivamente' })) return;
+  const { prox, ant } = vizinhos();
+  reg('excluiu paciente', p); S.deletePaciente(p.id); toast('Paciente excluído');
+  const alvo = prox || ant; location.hash = alvo && alvo.id !== p.id ? `#/p/${alvo.id}/${st.tab}` : '#/';
+}
+// setas do teclado (computador): anterior / próximo
+document.addEventListener('keydown', e => {
+  if (st.view !== 'ficha' || e.altKey || e.ctrlKey || e.metaKey || $('.modal-bg')) return;
+  if (/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName) || document.activeElement?.isContentEditable) return;
+  if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+  const { ant, prox } = vizinhos(); const alvo = e.key === 'ArrowLeft' ? ant : prox;
+  if (alvo) { e.preventDefault(); location.hash = `#/p/${alvo.id}/${st.tab}`; }
+});
 function ligaSwipe(el, ant, prox) {
   let x0 = null, y0 = null;
   el.addEventListener('touchstart', e => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive: true });
@@ -561,8 +615,8 @@ function tabelaCompacta(p, n = 5) {
   const ks = C.EXAMES.filter(e => ds.some(d => p.exames[d][e.k] != null && p.exames[d][e.k] !== '')).map(e => e.k);
   const trs = ss => ds.map(d => { const s = ss.find(x => x.data === d); return `<td class="trs">${s ? (s.status === 'realizada' ? `${s.mod}` : `<i>${s.mod}?</i>`) : ''}</td>`; }).join('');
   const sessP = [...sessoesFeitas(p), ...(p.prescricoes || []).filter(x => x.status !== 'cancelada' && !sessoesFeitas(p).some(s => s.data === x.data)).map(x => ({ data: x.data, mod: x.mod, status: 'prescrita' }))];
-  return `<div class="hscroll"><table class="tex"><thead><tr><th>Exame</th>${ds.map(d => `<th>${fmtDm(d)}</th>`).join('')}</tr></thead><tbody>
-    ${ks.map(k => `<tr><th>${C.exameByKey[k].s}</th>${ds.map(d => { const v = p.exames[d][k]; return `<td class="${statusEx(k, v)}">${v == null || v === '' ? '' : fmtN(v)}</td>`; }).join('')}</tr>`).join('')}
+  return `<div class="hscroll"><table class="tex"><thead><tr><th>Exame</th>${ds.map((d, j) => `<th class="${j === ds.length - 1 ? 'ult' : ''}">${fmtDm(d)}</th>`).join('')}</tr></thead><tbody>
+    ${ks.map(k => `<tr><th>${C.exameByKey[k].s}</th>${ds.map((d, j) => { const v = p.exames[d][k]; return `<td class="${statusEx(k, v)}${j === ds.length - 1 ? ' ult' : ''}">${v == null || v === '' ? '' : fmtN(v)}</td>`; }).join('')}</tr>`).join('')}
     <tr><th>TRS</th>${trs(sessP)}</tr></tbody></table></div>`;
 }
 function tHoje(c, p) {
@@ -621,7 +675,9 @@ function tHoje(c, p) {
     <button class="btn" id="bsalvar">${I.salvar}Salvar</button>
     <button class="btn verde" id="bevol">${I.doc}Evolução</button>
     <button class="btn ghost" id="bprox">Próximo${I.prox}</button></div></div>`;
+  { const { ant: a0 } = vizinhos(); if (a0) $('.dock-in', c).insertAdjacentHTML('afterbegin', `<button class="btn ghost ico" id="bant" aria-label="Paciente anterior" title="Anterior: ${esc(a0.nome)}">${I.voltar}</button>`); }
 
+  $$('.col-a .hscroll', c).forEach(sc => { sc.scrollLeft = sc.scrollWidth; });
   const form = $('#fa', c);
   let timer = null;
   const prev = () => { const tmp = { ...p, aval: { ...(p.aval || {}), [data]: a } }; $('#prev', c).textContent = gerarEvolucao(tmp, data, assinatura()); };
@@ -659,6 +715,7 @@ function tHoje(c, p) {
   $('#copprev', c).onclick = () => copiar($('#prev', c).textContent, 'Evolução copiada');
   $('#bsalvar', c).onclick = () => gravar(false);
   $('#bevol', c).onclick = () => { gravar(); location.hash = `#/p/${p.id}/evolucoes`; };
+  const ba = $('#bant', c); if (ba) ba.onclick = () => { gravar(); const { ant: a1 } = vizinhos(); if (a1) location.hash = `#/p/${a1.id}/hoje`; };
   $('#bprox', c).onclick = () => { gravar(); const { prox } = vizinhos(); if (prox) location.hash = `#/p/${prox.id}/hoje`; else { toast('Último paciente da lista'); location.hash = '#/'; } };
   atualizaDkg(); prev();
 }
@@ -713,7 +770,7 @@ function tCadastro(c, p) {
     catch (e) { toast('Permita o acesso à área de transferência ou cole manualmente'); f.resumo.focus(); }
   };
   $$('[data-sor]', c).forEach(b => b.onclick = () => { p.sorologias = { ...(p.sorologias || {}), [$('#sorx').value]: { res: b.dataset.sor, data: $('#sord').value } }; salvar(p); render(); });
-  $('#excluir', c).onclick = async () => { if (await confirmar(`Excluir ${p.nome} e todos os registros? Não dá para desfazer.`)) { if (!podeEditar()) return toast('Seu perfil é somente leitura'); reg('excluiu paciente', p); S.deletePaciente(p.id); location.hash = '#/'; toast('Paciente excluído'); } };
+  $('#excluir', c).onclick = () => excluirPaciente(p);
 }
 
 // ---------------- Aba EXAMES ----------------
@@ -732,29 +789,60 @@ function grafico(pts, e) {
   s += `<text x="${pl}" y="${h - 6}" class="ax">${fmtDm(pts[0].d)}</text><text x="${w - pr}" y="${h - 6}" text-anchor="end" class="ax">${fmtDm(pts[pts.length - 1].d)}</text>`;
   return s + '</svg>';
 }
+const GRUPOS_EX = [['Função renal', ['ur', 'cr']], ['Eletrólitos', ['na', 'k', 'cl', 'cai', 'ca', 'p', 'mg']], ['Gasometria', ['ph', 'pco2', 'bic', 'lac']], ['Hemograma', ['hb', 'ht', 'leuc', 'plaq']], ['Inflamação e outros', ['pcr', 'pct', 'alb', 'tgo', 'tgp', 'inr', 'tropo', 'cpk']]];
+const refTxt = e => e.min != null && e.max != null ? `${fmtN(e.min)}-${fmtN(e.max)}` : e.max != null ? `< ${fmtN(e.max)}` : e.min != null ? `> ${fmtN(e.min)}` : '';
+function ultimosResultados(p) {
+  const ds = datasExames(p); if (!ds.length) return '';
+  const dUlt = ds[ds.length - 1];
+  const tile = k => {
+    const e = C.exameByKey[k]; const sr = serie(p, k); if (!sr.length) return '';
+    const u = sr[sr.length - 1], a = sr[sr.length - 2];
+    const dif = a ? u.v - a.v : null; const casas = Math.abs(u.v) < 10 ? 2 : Math.abs(u.v) < 100 ? 1 : 0;
+    const seta = dif == null || Math.abs(dif) < 1e-9 ? '' : `<span class="ut-d">${dif > 0 ? '↑' : '↓'} ${fmtN(Math.abs(dif), casas)}</span>`;
+    return `<button class="ut ${statusEx(k, u.v)} ${st.trend === k ? 'sel' : ''}" data-t="${k}" title="${esc(e.n)}${refTxt(e) ? ' - referência ' + refTxt(e) : ''}">
+      <span class="ut-k">${esc(e.s)}</span><span class="ut-v">${fmtN(u.v)}</span><span class="ut-u">${esc(e.u || '')}</span>
+      <span class="ut-f">${seta}${u.d !== dUlt ? `<span class="ut-dt">${fmtDm(u.d)}</span>` : ''}</span></button>`;
+  };
+  const dias = diasEntre(dUlt, hojeISO());
+  return `<section class="card"><h3>Últimos resultados <small class="muted">${fmtD(dUlt)}${dias > 0 ? ` - há ${dias} dia${dias > 1 ? 's' : ''}` : ' - hoje'}</small></h3>
+    ${GRUPOS_EX.map(([g, ks]) => { const t = ks.map(tile).join(''); return t ? `<div class="ug"><div class="ug-h">${g}</div><div class="utiles">${t}</div></div>` : ''; }).join('')}
+    <div class="muted tiny">Seta = variação em relação ao exame anterior. Amarelo = pouco fora da faixa de referência; vermelho = muito fora. Toque em um exame para ver o gráfico.</div></section>`;
+}
 function tExames(c, p) {
-  const ds = datasExames(p);
-  const ks = C.EXAMES.filter(e => ds.some(d => p.exames[d][e.k] != null && p.exames[d][e.k] !== ''));
+  const ds0 = datasExames(p); const recente = st.exOrdem === 'rec'; const ds = recente ? [...ds0].reverse() : ds0;
+  const dUlt = ds0[ds0.length - 1];
+  const tem = k => ds0.some(d => p.exames[d][k] != null && p.exames[d][k] !== '');
   const sess = sessoesFeitas(p), presc = (p.prescricoes || []).filter(x => x.status !== 'cancelada');
+  if (!st.trend || !serie(p, st.trend).length) st.trend = ['cr', 'k', 'ur'].find(k => serie(p, k).length) || 'cr';
   const e = C.exameByKey[st.trend] || C.exameByKey.cr;
+  const col = d => `${d === dUlt ? ' ult' : ''}`;
+  const linhas = GRUPOS_EX.map(([g, ks]) => { const kk = ks.filter(tem); if (!kk.length) return '';
+    return `<tr class="grp"><th colspan="${ds.length + 2}">${g}</th></tr>` + kk.map(k => { const x = C.exameByKey[k];
+      return `<tr><th title="${esc(x.n)}">${x.s}<small>${esc(x.u || '')}</small></th><td class="ref">${k === 'cr' && p.crBasal ? `basal ${fmtN(p.crBasal)}` : refTxt(x)}</td>${ds.map(d => { const v = p.exames[d][k]; return `<td class="ed ${statusEx(k, v)}${col(d)}" data-d="${d}" data-k="${k}">${v == null || v === '' ? '' : fmtN(v)}</td>`; }).join('')}</tr>`; }).join(''); }).join('');
+  const outros = C.EXAMES.filter(x => tem(x.k) && !GRUPOS_EX.some(g => g[1].includes(x.k)));
   c.innerHTML = `<div class="stack">
-    <section class="card"><h3>Lançar exames <span class="row"><input type="date" id="dex" value="${hojeISO()}"></span></h3>
-      <form id="fex" class="gex">${C.EXAMES.map(x => `<div class="f"><label>${x.s}</label><input name="${x.k}" inputmode="decimal" placeholder="${esc(x.u)}"></div>`).join('')}</form>
-      <div class="btnrow"><button class="btn" id="salvex">${I.salvar}Salvar exames</button><a class="btn ghost" href="#/importar">${I.frasco}Importar laudo</a></div></section>
-    <section class="card"><h3>Tabela de exames da internação</h3>
-      ${ds.length ? `<div class="hscroll"><table class="tex full"><thead><tr><th>Exame</th><th class="basal">Basal</th>${ds.map(d => `<th>${fmtDm(d)}<button class="xcol" data-del="${d}" aria-label="Apagar coluna">${I.x}</button></th>`).join('')}</tr></thead><tbody>
-        ${ks.map(x => `<tr><th>${x.s}</th><td class="basal">${x.k === 'cr' && p.crBasal ? fmtN(p.crBasal) : ''}</td>${ds.map(d => { const v = p.exames[d][x.k]; return `<td class="ed ${statusEx(x.k, v)}" data-d="${d}" data-k="${x.k}">${v == null || v === '' ? '' : fmtN(v)}</td>`; }).join('')}</tr>`).join('')}
-        <tr><th>TRS</th><td class="basal"></td>${ds.map(d => { const s = sess.find(x => x.data === d), q = presc.find(x => x.data === d); return `<td class="trs">${s ? `${s.mod} ${s.uf ?? ''}` : q ? `<i>${q.mod}?</i>` : ''}</td>`; }).join('')}</tr>
+    ${ds0.length ? ultimosResultados(p) : ''}
+    ${ds0.length ? `<section class="card"><h3>Gráfico - ${esc(e.n)}</h3><div class="chips trend">${C.EXAMES.filter(x => serie(p, x.k).length).map(x => `<button class="ch ${x.k === e.k ? 'on' : ''}" data-t="${x.k}">${esc(x.s)}</button>`).join('')}</div>
+      <div id="graf">${grafico(serie(p, e.k), e)}</div><div class="muted tiny" id="grafl">${esc(e.n)} ${e.u ? '(' + esc(e.u) + ')' : ''}${refTxt(e) ? ' - referência ' + refTxt(e) : ''}</div></section>` : ''}
+    <section class="card"><h3>Tabela da internação ${ds0.length > 1 ? `<span class="seg2"><button class="${recente ? '' : 'on'}" data-ord="cro">Mais antigo primeiro</button><button class="${recente ? 'on' : ''}" data-ord="rec">Mais recente primeiro</button></span>` : ''}</h3>
+      ${ds0.length ? `<div class="hscroll" id="texs"><table class="tex full tex2"><thead><tr><th>Exame</th><th class="ref">Ref.</th>${ds.map(d => `<th class="${col(d).trim()}">${fmtDm(d)}<button class="xcol" data-del="${d}" aria-label="Apagar exames deste dia">${I.x}</button></th>`).join('')}</tr></thead><tbody>
+        ${linhas}${outros.map(x => `<tr><th>${x.s}</th><td class="ref">${refTxt(x)}</td>${ds.map(d => { const v = p.exames[d][x.k]; return `<td class="ed ${statusEx(x.k, v)}${col(d)}" data-d="${d}" data-k="${x.k}">${v == null || v === '' ? '' : fmtN(v)}</td>`; }).join('')}</tr>`).join('')}
+        <tr class="grp"><th colspan="${ds.length + 2}">Terapia renal substitutiva</th></tr>
+        <tr><th>TRS</th><td class="ref"></td>${ds.map(d => { const s = sess.find(x => x.data === d), q = presc.find(x => x.data === d); return `<td class="trs${col(d)}">${s ? `${s.mod} ${s.uf ?? ''}` : q ? `<i>${q.mod}?</i>` : ''}</td>`; }).join('')}</tr>
       </tbody></table></div>
-      <div class="muted tiny">Toque na célula para corrigir. TRS em cinza com "?" = prescrita, ainda sem registro de execução.</div>` : '<div class="muted small">Nenhum exame lançado.</div>'}</section>
-    <section class="card"><h3>Tendências</h3><div class="chips trend">${C.EXAMES.filter(x => serie(p, x.k).length).map(x => `<button class="ch ${x.k === e.k ? 'on' : ''}" data-t="${x.k}">${esc(x.n)}</button>`).join('')}</div>
-      <div id="graf">${grafico(serie(p, e.k), e)}</div><div class="muted tiny">${esc(e.n)} ${e.u ? '(' + esc(e.u) + ')' : ''}${e.min != null || e.max != null ? ` · faixa de referência ${e.min ?? ''}${e.min != null && e.max != null ? ' a ' : e.max != null ? 'até ' : ''}${e.max ?? ''}` : ''}</div></section>
+      <div class="muted tiny">Coluna destacada = exame mais recente. Toque no valor para corrigir. TRS com "?" = prescrita, ainda sem registro de execução.</div>` : '<div class="muted small">Nenhum exame lançado. Importe o laudo em PDF ou lance abaixo.</div>'}</section>
+    <details class="card lanc" ${ds0.length ? '' : 'open'}><summary><h3>${I.mais1}Lançar exames manualmente</h3></summary>
+      <div class="row" style="margin:8px 0"><label class="small muted">Data</label><input type="date" id="dex" value="${hojeISO()}"></div>
+      ${GRUPOS_EX.map(([g, ks]) => `<div class="ug-h">${g}</div><form class="gex">${ks.map(k => { const x = C.exameByKey[k]; return `<div class="f"><label>${x.s}</label><input name="${x.k}" inputmode="decimal" placeholder="${esc(x.u)}"></div>`; }).join('')}</form>`).join('')}
+      <div class="btnrow"><button class="btn" id="salvex">${I.salvar}Salvar exames</button><a class="btn ghost" href="#/importar">${I.frasco}Importar laudo em PDF</a></div></details>
   </div>`;
-  const carregaDia = d => { const r = p.exames?.[d] || {}; $$('#fex input', c).forEach(i => i.value = r[i.name] != null ? fmtN(r[i.name], 4) : ''); };
+  { const sc = $('#texs', c); if (sc && !recente) sc.scrollLeft = sc.scrollWidth; }
+  $$('[data-ord]', c).forEach(b => b.onclick = () => { st.exOrdem = b.dataset.ord; render(); });
+  const carregaDia = d => { const r = p.exames?.[d] || {}; $$('.lanc .gex input', c).forEach(i => i.value = r[i.name] != null ? fmtN(r[i.name], 4) : ''); };
   $('#dex', c).onchange = e2 => carregaDia(e2.target.value); carregaDia(hojeISO());
   $('#salvex', c).onclick = () => {
     const d = $('#dex', c).value; if (!d) return toast('Escolha a data');
-    const vals = {}; $$('#fex input', c).forEach(i => { const v = num(i.value); if (v != null) vals[i.name] = v; });
+    const vals = {}; $$('.lanc .gex input', c).forEach(i => { const v = num(i.value); if (v != null) vals[i.name] = v; });
     if (!Object.keys(vals).length) return toast('Nenhum valor preenchido');
     p.exames = { ...(p.exames || {}), [d]: vals }; salvar(p); render(); toast(`Exames de ${fmtD(d)} salvos`);
   };
@@ -767,7 +855,13 @@ function tExames(c, p) {
     p.exames = { ...p.exames, [td.dataset.d]: r }; salvar(p); render();
   });
   $$('[data-del]', c).forEach(b => b.onclick = async ev => { ev.stopPropagation(); if (!await confirmar(`Apagar todos os exames de ${fmtD(b.dataset.del)}?`)) return; const r = { ...p.exames }; delete r[b.dataset.del]; p.exames = r; salvar(p); render(); });
-  $$('[data-t]', c).forEach(b => b.onclick = () => { st.trend = b.dataset.t; $$('[data-t]', c).forEach(x => x.classList.toggle('on', x === b)); const ex = C.exameByKey[st.trend]; $('#graf', c).innerHTML = grafico(serie(p, ex.k), ex); });
+  $$('[data-t]', c).forEach(b => b.onclick = () => {
+    st.trend = b.dataset.t; const ex = C.exameByKey[st.trend];
+    $$('.chips.trend [data-t]', c).forEach(x => x.classList.toggle('on', x.dataset.t === st.trend)); $$('.ut', c).forEach(x => x.classList.toggle('sel', x.dataset.t === st.trend));
+    $('#graf', c).innerHTML = grafico(serie(p, ex.k), ex); $('#grafl', c).textContent = `${ex.n} ${ex.u ? '(' + ex.u + ')' : ''}${refTxt(ex) ? ' - referência ' + refTxt(ex) : ''}`;
+    $('#graf', c).closest('.card').querySelector('h3').firstChild.textContent = `Gráfico - ${ex.n}`;
+    if (b.classList.contains('ut')) $('#graf', c).closest('.card').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  });
 }
 
 // ---------------- Aba DIÁLISE ----------------
