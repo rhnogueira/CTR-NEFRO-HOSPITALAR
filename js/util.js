@@ -107,6 +107,10 @@ export function linhaDia(p, d, comClinica = true) {
 export function gerarEvolucao(p, data, assinatura) {
   const L = ['##### NEFROLOGIA #####', ''];
   L.push('# IDENTIFICAÇÃO:', `${up(p.nome)}${p.idade ? `, ${p.idade} ANOS` : ''}.`, `${up(p.setor || '')}${p.leito ? ` - LEITO ${p.leito}` : ''}.`, '');
+  const linhas = t => String(t || '').split('\n').map(x => x.replace(/^[\s\-•*]+/, '').trim()).filter(Boolean);
+  const da = linhas(p.diagAtuais), dp = linhas(p.diagPrevios);
+  if (da.length) L.push('# DIAGNÓSTICOS ATUAIS:', ...da.map(x => `- ${up(x)}`), '');
+  if (dp.length) L.push('# DIAGNÓSTICOS PRÉVIOS / COMORBIDADES:', ...dp.map(x => `- ${up(x)}`), '');
   L.push('# DADOS NEFROLÓGICOS:');
   if (p.crBasal) L.push(`- CR BASAL: ${fmtN(p.crBasal)}${p.crBasalData ? ` (${fmtD(p.crBasalData)})` : ''}.`);
   if (p.inicioDC) L.push(`- DRC DIALÍTICA DESDE ${fmtD(p.inicioDC)}.`);
@@ -181,7 +185,8 @@ export function gerarDocumento(p, { situacao, pendencias, medico, crm, rqe, cida
   const ss = sessoesFeitas(p), ac = acessoAtivo(p), d = datasExames(p).pop();
   const L = ['RELATÓRIO NEFROLÓGICO DE TRANSFERÊNCIA / ALTA', ''];
   L.push('## 1. IDENTIFICAÇÃO', `NOME: ${up(p.nome)}`, `SEXO: ${p.sexo === 'F' ? 'FEMININO' : 'MASCULINO'}`, `IDADE: ${p.idade ? p.idade + ' ANOS' : NR}`,
-    `DATA DA INTERNAÇÃO: ${p.admissao ? fmtD(p.admissao) : NR}`, 'DIAGNÓSTICOS ATUAIS:', ...(p.diagAtuais ? p.diagAtuais.split('\n').map(x => '- ' + up(x)) : ['- ' + NR]), '');
+    `DATA DA INTERNAÇÃO: ${p.admissao ? fmtD(p.admissao) : NR}`, 'DIAGNÓSTICOS ATUAIS:', ...(p.diagAtuais ? p.diagAtuais.split('\n').filter(x => x.trim()).map(x => '- ' + up(x.replace(/^[\s\-•*]+/, ''))) : ['- ' + NR]),
+    ...(p.diagPrevios?.trim() ? ['DIAGNÓSTICOS PRÉVIOS / COMORBIDADES:', ...p.diagPrevios.split('\n').filter(x => x.trim()).map(x => '- ' + up(x.replace(/^[\s\-•*]+/, '')))] : []), '');
   L.push('## 2. RESUMO CLÍNICO DA INTERNAÇÃO', up(p.resumo || NR), '');
   L.push('## 3. TERAPIA RENAL SUBSTITUTIVA', ss.length ? `${ss.length} SESSÃO(ÕES). PRIMEIRA EM ${fmtD(ss[0].data)}, ÚLTIMA EM ${fmtD(ss[ss.length - 1].data)} (${up(ss[ss.length - 1].mod)}).` : 'SEM DIÁLISE NESTA INTERNAÇÃO.', '');
   L.push('## 4. ACESSO VASCULAR', ac ? `${up(ac.tipo)}${ac.sitio ? ' EM ' + up(ac.sitio) : ''}, DESDE ${fmtD(ac.data)}.` : NR, '');

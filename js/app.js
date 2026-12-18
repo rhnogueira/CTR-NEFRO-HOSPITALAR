@@ -214,8 +214,13 @@ async function start() {
       if (S.getMode() === 'firebase' && S.configCarregada() && !st._perfilPedido && (!perfil().nome || !perfil().crm) && !$('#fperf')) { st._perfilPedido = true; formPerfil(true); }
       // Mudança feita por mim neste aparelho: não redesenha (preserva o que está sendo digitado)
       const p = pac();
-      if (st.view === 'ficha' && p && st.meus.has(p.atualizadoEm) && antes.length === ps.length) { syncDot(); return; }
-      render();
+      if (st.view === 'ficha' && p) {
+        const sigL = ativosHosp().map(x => x.id + (x.leito || '') + (x.status || '')).join('|');
+        const mesmaLista = st._sigL === sigL; st._sigL = sigL;
+        // mudança feita por mim neste aparelho, ou em outro paciente: não redesenha a ficha aberta
+        if (mesmaLista && (st.meus.has(p.atualizadoEm) || st._rv === p.id + p.atualizadoEm)) { syncDot(); return; }
+      }
+      renderDepois();
     });
   });
   window.addEventListener('hashchange', route);
@@ -327,10 +332,22 @@ function route() {
   else { st.view = 'lista'; st.pid = null; }
   render(true);
 }
+// Está digitando ou com uma janela aberta? Então não redesenha agora (evita a página "pular" e perder o foco).
+function editando() {
+  const a = document.activeElement;
+  if ($('.modal-bg')) return true;
+  return !!(a && a !== document.body && a.closest?.('#view') && (/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) || a.isContentEditable));
+}
+function renderDepois() { if (editando()) { st._pend = true; return; } st._pend = false; render(); }
+document.addEventListener('focusout', () => setTimeout(() => { if (st._pend && !editando()) { st._pend = false; render(); } }, 500));
 function render(novaTela) {
   if (!$('.shell')) return;
   const v = $('#view');
   const y = scrollY;
+  // guarda o campo em foco para devolver o cursor no mesmo lugar depois de redesenhar
+  const ae = document.activeElement; let foco = null;
+  if (!novaTela && ae && ae.closest?.('#view') && (ae.id || ae.name)) { foco = { id: ae.id, name: ae.name, ss: ae.selectionStart, se: ae.selectionEnd }; }
+  st._pend = false;
   document.body.dataset.view = st.view;
   $$('.side a[data-v], .bnav a[data-v]').forEach(a => {
     const on = a.dataset.v === st.view || (st.view === 'ficha' && a.dataset.v === 'lista') || (st.view === 'importar' && a.dataset.v === (st.sub === 'pacientes' ? 'novos' : 'importar') && a.closest('.side')) || (st.view === 'importar' && a.dataset.v === 'importar' && a.closest('.bnav')) || (st.view === 'calc' && a.dataset.v === 'mais');
@@ -340,9 +357,15 @@ function render(novaTela) {
   $$('.hseg button').forEach(b => b.classList.toggle('on', b.dataset.h === st.hosp));
   syncDot();
   const fn = { lista: vLista, ficha: vFicha, agenda: vAgenda, passagem: vPassagem, importar: vImportar, antigos: vAntigos, mais: vMais, calc: vCalc }[st.view] || vLista;
+  // mantém a altura durante a troca do conteúdo: sem isso o navegador "sobe" a página
+  if (!novaTela) v.style.minHeight = v.offsetHeight + 'px';
   fn(v);
   if (novaTela) window.scrollTo({ top: st.view === 'lista' ? (st.listaY || 0) : 0, behavior: 'instant' });
-  else window.scrollTo({ top: y, behavior: 'instant' });
+  else {
+    window.scrollTo({ top: y, behavior: 'instant' });
+    if (foco) { const el = foco.id ? document.getElementById(foco.id) : $(`#view [name="${CSS.escape(foco.name)}"]`); if (el) { try { el.focus({ preventScroll: true }); if (foco.ss != null && el.setSelectionRange) el.setSelectionRange(foco.ss, foco.se); } catch (e) {} } }
+    requestAnimationFrame(() => { v.style.minHeight = ''; if (Math.abs(scrollY - y) > 2) window.scrollTo({ top: y, behavior: 'instant' }); });
+  }
 }
 addEventListener('scroll', () => { if (st.view === 'lista') st.listaY = scrollY; }, { passive: true });
 
@@ -428,7 +451,7 @@ function openModal({ title, body, foot, onMount, largo }) {
   onMount && onMount(bg.querySelector('.modal'));
   return bg.querySelector('.modal');
 }
-function closeModal() { $('#modal-root').innerHTML = ''; document.body.classList.remove('travado'); }
+function closeModal() { $('#modal-root').innerHTML = ''; document.body.classList.remove('travado'); if (st._pend) setTimeout(() => { if (st._pend && !editando()) { st._pend = false; render(); } }, 50); }
 const inp = (name, label, val = '', { type = 'text', dec, cls = '', ph = '', attrs = '' } = {}) =>
   `<div class="f ${cls}"><label>${esc(label)}</label><input name="${name}" type="${dec ? 'text' : type}" ${dec ? 'inputmode="decimal" data-num' : ''} value="${esc(val ?? '')}" placeholder="${esc(ph)}" ${attrs}></div>`;
 const sel = (name, label, opts, val = '', { cls = '' } = {}) =>
@@ -486,7 +509,7 @@ function formPaciente(p = null) {
       ${inp('idade', 'Idade', p.idade, { dec: true })}${sel('sexo', 'Sexo', [['M', 'Masculino'], ['F', 'Feminino']], p.sexo || 'M')}
       <div class="f"><label>Setor *</label><input name="setor" list="setores" value="${esc(p.setor || '')}" required></div>${inp('leito', 'Leito', p.leito)}
       ${inp('prontuario', 'Prontuário', p.prontuario)}${inp('admissao', 'Admissão hospitalar', p.admissao || hojeISO(), { type: 'date' })}
-      ${novo ? ta('diagAtuais', 'Diagnóstico / motivo do parecer', '', { rows: 2 }) : ''}
+      ${novo ? ta('diagAtuais', 'Diagnósticos atuais / motivo do parecer', '', { rows: 2 }) + ta('diagPrevios', 'Diagnósticos prévios e comorbidades', '', { rows: 2 }) : ''}
       <datalist id="setores">${C.SETORES.map(s => `<option value="${esc(s)}">`).join('')}</datalist></form>`,
     foot: `${novo ? '' : `<button class="btn ghost danger-t" id="delp">${I.lixo}Excluir</button><span style="flex:1"></span>`}<button class="btn ghost" data-close>Cancelar</button><button class="btn" id="okp">${novo ? 'Cadastrar' : 'Salvar'}</button>`,
     onMount: m => {
@@ -533,6 +556,7 @@ function vFicha(v) {
     ${st.tab !== 'hoje' && L.length > 1 ? `<div class="pnav">${navPacHtml(ant, prox, i, L.length)}</div>` : ''}</div>`;
   $('#editid').onclick = () => formPaciente(p);
   $('#fmenu').onclick = () => menuPaciente(p);
+  st._rv = p.id + p.atualizadoEm; st._sigL = ativosHosp().map(x => x.id + (x.leito || '') + (x.status || '')).join('|');
   reg('abriu a ficha', p, { agrupar: 30 * 60 * 1000 });
   const t = $('.tabs a.on', v); if (t) t.scrollIntoView({ inline: 'center', block: 'nearest' });
   ligaSwipe($('.fh', v), ant, prox);
@@ -630,6 +654,9 @@ function tHoje(c, p) {
   const existe = !!p.aval?.[data]?.salvo;
   c.innerHTML = `<div class="hoje">
    <div class="col-a">
+    <section class="card dxcard"><h3>Diagnósticos <small class="muted" id="dxst"></small></h3>
+      <div class="dxg"><div class="f"><label for="dxa">Atuais <small>(um por linha)</small></label><textarea id="dxa" rows="2" placeholder="Ex.: LRA KDIGO 3 por sepse de foco pulmonar">${esc(p.diagAtuais || '')}</textarea></div>
+      <div class="f"><label for="dxp">Prévios e comorbidades</label><textarea id="dxp" rows="2" placeholder="Ex.: HAS, DM2, DRC estágio 3b">${esc(p.diagPrevios || '')}</textarea></div></div></section>
     <section class="card"><h3>Exames <span><a class="linkbtn" href="#/p/${p.id}/exames">${I.grafico}Gráficos e tabela completa</a></span></h3>${tabelaCompacta(p)}</section>
     <section class="card"><h3>Situação clínica</h3>
       <div class="sit"><span class="cat ${categoriaAuto(p)}">${CAT_TXT[categoriaAuto(p)]}</span>${dAcomp ? `<span>D${dAcomp} de acompanhamento</span>` : ''}</div>
@@ -680,6 +707,11 @@ function tHoje(c, p) {
   $$('.col-a .hscroll', c).forEach(sc => { sc.scrollLeft = sc.scrollWidth; });
   const form = $('#fa', c);
   let timer = null;
+  // Diagnósticos: salvam sozinhos enquanto digita, sem redesenhar a tela
+  { let tdx = null; const ajusta = el => { el.style.height = 'auto'; el.style.height = Math.min(el.scrollHeight + 2, 320) + 'px'; };
+    [['#dxa', 'diagAtuais'], ['#dxp', 'diagPrevios']].forEach(([sel, campo]) => { const el = $(sel, c); ajusta(el);
+      el.addEventListener('input', () => { ajusta(el); p[campo] = el.value; $('#dxst', c).textContent = 'salvando...'; clearTimeout(tdx);
+        tdx = setTimeout(() => { salvar(p, 'atualizou diagnósticos'); $('#dxst', c).textContent = 'salvo'; prev(); }, 700); }); }); }
   const prev = () => { const tmp = { ...p, aval: { ...(p.aval || {}), [data]: a } }; $('#prev', c).textContent = gerarEvolucao(tmp, data, assinatura()); };
   const gravar = (silencioso = true) => {
     clearTimeout(timer);
@@ -1121,7 +1153,7 @@ function lerLaudoCompleto(texto) {
 }
 function novoPacienteDe(d) {
   return { nome: up(d.nome), prontuario: d.prontuario || '', nascimento: d.nascimento || '', idade: d.idade ?? idadeDe(d.nascimento), sexo: d.sexo || 'M',
-    hosp: d.hosp, setor: d.setor || 'Sem setor', leito: d.leito || '', admissao: d.admissao || hojeISO(), diagAtuais: d.diagAtuais || '',
+    hosp: d.hosp, setor: d.setor || 'Sem setor', leito: d.leito || '', admissao: d.admissao || hojeISO(), diagAtuais: d.diagAtuais || '', diagPrevios: d.diagPrevios || '',
     status: 'acomp', categoria: 'sem', exames: {}, aval: {}, prescricoes: [], sessoes: [], acessos: [], evolucoes: [], sorologias: {}, hist: [],
     aval1: hojeISO(), novoParecer: hojeISO(), criadoEm: new Date().toISOString() };
 }
@@ -1231,7 +1263,7 @@ function revisarImport(L, texto, pidEscolhido, origem) {
         ${inp('idade', 'Idade', P.idade ?? idadeDe(P.nascimento), { dec: true })}${sel('sexo', 'Sexo', [['M', 'Masculino'], ['F', 'Feminino']], P.sexo || 'M')}
         ${sel('hosp', 'Hospital *', hs.map(h => [h.id, h.nome]), (hospLaudo || hospital()).id, { cls: 'full' })}
         <div class="f"><label>Setor *</label><input name="setor" list="setores3" value="${esc(P.setor || '')}"></div>${inp('leito', 'Leito', '')}
-        ${inp('admissao', 'Admissão hospitalar', P.admissao || hojeISO(), { type: 'date' })}${ta('diagAtuais', 'Diagnóstico / motivo do parecer', '', { rows: 2 })}
+        ${inp('admissao', 'Admissão hospitalar', P.admissao || hojeISO(), { type: 'date' })}${ta('diagAtuais', 'Diagnósticos atuais / motivo do parecer', '', { rows: 2 })}${ta('diagPrevios', 'Diagnósticos prévios e comorbidades', '', { rows: 2 })}
         <datalist id="setores3">${C.SETORES.map(s => `<option value="${esc(s)}">`).join('')}</datalist></form>
       <h3 style="margin:6px 0 0;font:600 1.15rem var(--serif)">${nEx} resultado(s) em ${datas.length} data(s)</h3>
       ${datas.map((d, i) => `<div class="rev-d" data-d="${d}"><div class="row"><b class="small">Coleta</b><input type="date" class="rdt" value="${d}" style="max-width:180px"><span class="muted tiny">${i === 0 ? 'laudo atual' : 'histórico do laudo'}</span></div>
