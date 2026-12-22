@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>Teste no aparelho - Nefrologia Hospitalar - CTR Cuiabá</title>
+<style>
+  :root { --pri: #1178ba; --ink: #10283c; --tx2: #4f6476; --tx3: #8193a3; --line: #e1e8ef; --ok: #1d7a46; --warn: #b7791f; --bad: #c0392b; --bg: #f4f7fa; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: var(--bg); -webkit-text-size-adjust: 100%; }
+  .wrap { max-width: 760px; margin: 0 auto; padding: 18px 14px calc(30px + env(safe-area-inset-bottom)); }
+  h1 { font-size: 1.3rem; margin: 4px 0 2px; } .sub { color: var(--tx2); margin: 0 0 14px; font-size: .9rem; }
+  .card { background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 14px; margin-bottom: 12px; box-shadow: 0 1px 3px rgba(16, 40, 60, .04); }
+  .card h2 { font-size: .78rem; letter-spacing: .07em; text-transform: uppercase; color: var(--tx3); margin: 0 0 8px; }
+  ul.info { margin: 0; padding-left: 18px; color: var(--tx2); font-size: .88rem; } ul.info li { margin: 3px 0; }
+  .btn { appearance: none; border: 0; border-radius: 12px; background: var(--pri); color: #fff; font: 700 1rem/1 inherit; padding: 15px 18px; width: 100%; cursor: pointer; }
+  .btn.ghost { background: #fff; color: var(--pri); border: 1px solid var(--line); font-size: .9rem; padding: 12px; }
+  .btn:disabled { opacity: .5; }
+  .row { display: flex; gap: 8px; } .row > * { flex: 1; }
+  .barra { height: 8px; border-radius: 99px; background: var(--line); overflow: hidden; margin: 10px 0 6px; } .barra i { display: block; height: 100%; width: 0; background: var(--pri); transition: width .2s; }
+  #etapa { font-size: .85rem; color: var(--tx2); min-height: 1.2em; }
+  .frame { border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: #fff; margin-top: 10px; }
+  iframe { display: block; width: 100%; height: 560px; border: 0; }
+  .res { display: none; } .res.on { display: block; }
+  .selo { display: flex; align-items: center; gap: 10px; font-size: 1.15rem; font-weight: 800; }
+  .selo i { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; color: #fff; font-style: normal; font-size: 1.1rem; flex: none; }
+  .selo.ok { color: var(--ok); } .selo.ok i { background: var(--ok); } .selo.bad { color: var(--bad); } .selo.bad i { background: var(--bad); } .selo.warn { color: var(--warn); } .selo.warn i { background: var(--warn); }
+  .kpis { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-top: 12px; }
+  .kpi { border: 1px solid var(--line); border-radius: 12px; padding: 10px; } .kpi b { display: block; font-size: 1.25rem; font-variant-numeric: tabular-nums; } .kpi small { color: var(--tx2); font-size: .76rem; }
+  .falhas { margin: 8px 0 0; padding: 0; list-style: none; font-size: .84rem; } .falhas li { padding: 7px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; } .falhas li:first-child { border-top: 0; }
+  .falhas .t { font-weight: 700; } .falhas .bad { color: var(--bad); } .falhas .warn { color: var(--warn); }
+  textarea { width: 100%; min-height: 120px; font: 12px/1.4 ui-monospace, Menlo, monospace; border: 1px solid var(--line); border-radius: 10px; padding: 8px; }
+  .muted { color: var(--tx3); font-size: .8rem; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Teste no aparelho</h1>
+  <p class="sub">Nefrologia Hospitalar - CTR Cuiabá - teste de estresse com pacientes fictícios</p>
+
+  <div class="card" id="intro">
+    <h2>Como funciona</h2>
+    <ul class="info">
+      <li>Cria cerca de 160 pacientes <b>fictícios</b> só neste aparelho, num modo separado.</li>
+      <li><b>Não acessa o Firebase nem os pacientes reais</b>, e não altera nada do sistema.</li>
+      <li>Percorre sozinho listas, fichas, abas, exames, documentos e a leitura de PDF, medindo tempo e procurando erros e telas que estouram a largura.</li>
+      <li>Leva de 2 a 6 minutos. Deixe a tela ligada e o app aberto até o fim.</li>
+      <li>No final, os dados de teste são apagados.</li>
+    </ul>
+    <div style="margin-top:12px"><button class="btn" id="go">Iniciar teste</button></div>
+  </div>
+
+  <div class="card" id="prog" style="display:none">
+    <h2>Em andamento</h2>
+    <div class="barra"><i id="pb"></i></div>
+    <div id="etapa"></div>
+    <div class="frame"><iframe id="app" title="Sistema em teste"></iframe></div>
+  </div>
+
+  <div class="card res" id="res">
+    <div class="selo" id="selo"><i></i><span></span></div>
+    <div class="kpis" id="kpis"></div>
+    <ul class="falhas" id="falhas"></ul>
+    <div class="row" style="margin-top:12px"><button class="btn" id="copiar">Copiar resultado</button></div>
+    <div class="row" style="margin-top:8px"><button class="btn ghost" id="denovo">Rodar de novo</button><button class="btn ghost" id="compart">Compartilhar</button></div>
+    <p class="muted" style="margin-top:10px">Envie o resultado copiado na conversa com o Claude para ele analisar.</p>
+    <textarea id="txt" readonly style="display:none"></textarea>
+  </div>
+</div>
+
+<script type="module">
+const APP = {
+  nome: 'Nefrologia Hospitalar - CTR Cuiabá', url: '../?teste=1',
+  chavesTeste: ['nefrohosp_teste'], chavesTocadas: ['nefrohosp_termo_demonstracao@local'],
+  pdfModulo: '../js/pdf.js', pdfFuncao: 'lerPdf',
+  roteiro: [
+    async T => { T.etapa('Abrindo o sistema com os pacientes fictícios...'); const t = performance.now(); await T.carrega();
+      if (!await T.espera('.pcard', 20000)) T.falha('outros', 'a lista de pacientes não abriu em 20 s'); const dt = performance.now() - t; T.largura('lista'); return { lista: dt }; },
+    async (T, ids) => { const tabs = ['hoje', 'cadastro', 'exames', 'dialise', 'acessos', 'evolucoes', 'documentos']; let n = 0;
+      for (const id of ids) { const todas = id.startsWith('z') || n % 5 === 0;
+        for (const tab of todas ? tabs : ['hoje']) { T.etapa(`Fichas: ${n + 1} de ${ids.length} (${tab})`); await T.vai(`#/p/${id}/${tab}`, `${id}/${tab}`); }
+        n++; } },
+    async (T, ids) => { const lst = ids.filter((x, i) => x.startsWith('z') || i % 10 === 0);
+      for (const id of lst) { T.etapa(`Texto da evolução: ${id}`); await T.vai(`#/p/${id}/hoje`); await new Promise(r => setTimeout(r, 60)); const pre = T.d.querySelector('#prev'); if (pre) T.textoOk(pre.textContent, `evolução ${id}`); } },
+    async (T, ids) => { T.etapa('Anterior / próximo (30 vezes)'); await T.vai(`#/p/${ids[0]}/exames`);
+      for (let i = 0; i < 30; i++) { if (!await T.clica('.pnav .pn.prox', { opcional: true })) break; T.largura('botão próximo'); }
+      await T.vai(`#/p/${ids[3]}/hoje`); for (let i = 0; i < 10; i++) { if (!await T.clica('#bprox', { opcional: true, espera: 120 })) break; } },
+    async (T, ids) => { T.etapa('Menu do paciente'); await T.vai(`#/p/${ids[2]}/hoje`); await T.clica('#fmenu'); T.largura('menu do paciente'); await T.fecha(); },
+    async T => { for (const v of ['agenda', 'passagem', 'importar', 'antigos', 'mais', 'calc']) { T.etapa('Tela: ' + v); await T.vai('#/' + v, v); await T.fecha(); }
+      const tp = T.d.querySelector('#tpass'); if (tp) T.textoOk(tp.value, 'passagem de plantão'); },
+    async T => { T.etapa('Tela pequena (320 px)'); await T.carrega(320); await T.espera('.pcard', 15000);
+      for (const h of ['#/', '#/p/z1/hoje', '#/p/z1/exames', '#/p/z2/hoje', '#/p/z3/cadastro', '#/passagem', '#/mais']) await T.vai(h, '320px ' + h); },
+    async T => { T.etapa('Segurança (textos maliciosos)'); if (T.w.__xss) T.falha('outros', 'código injetado foi executado (falha de segurança)'); },
+    async T => { T.etapa('Leitura de laudo em PDF'); return { pdf: await T.pdf() }; },
+  ],
+};
+const $ = s => document.querySelector(s);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const F = { erros: [], largura: [], lentas: [], outros: [] };
+const tempos = [];
+let fr, W, D, etapaAtual = '';
+const salvos = {};
+
+// ------------- chaves do aparelho que o teste toca: guarda e devolve no fim -------------
+function guardaChaves() { for (const k of APP.chavesTocadas) { try { salvos[k] = localStorage.getItem(k); } catch (e) {} } }
+function devolveChaves() {
+  for (const k of APP.chavesTocadas) { try { salvos[k] == null ? localStorage.removeItem(k) : localStorage.setItem(k, salvos[k]); } catch (e) {} }
+  for (const k of APP.chavesTeste) { try { localStorage.removeItem(k); } catch (e) {} }
+  try { for (const k of APP.sessao || []) sessionStorage.removeItem(k); } catch (e) {}
+}
+
+// ------------- ferramentas usadas pelos roteiros -------------
+const quadro = () => new Promise(r => W.requestAnimationFrame(() => W.requestAnimationFrame(r)));
+const T = {
+  get w() { return W; }, get d() { return D; },
+  etapa(t) { etapaAtual = t; $('#etapa').textContent = t; },
+  falha(tipo, txt) { F[tipo].push(`${etapaAtual}: ${txt}`); },
+  async espera(sel, ms = 15000) { const t = Date.now(); while (Date.now() - t < ms) { if (D && D.querySelector(sel)) return true; await sleep(60); } return false; },
+  async vai(hash, nome) {
+    const t0 = performance.now(); W.location.hash = hash; await quadro(); await sleep(20);
+    const dt = performance.now() - t0; tempos.push(dt); if (dt > 1500) F.lentas.push(`${nome || hash}: ${(dt / 1000).toFixed(1)} s`);
+    T.largura(nome || hash); return dt;
+  },
+  async clica(sel, opc = {}) { const el = D.querySelector(sel); if (!el) { if (!opc.opcional) T.falha('outros', `não achou ${sel}`); return false; } el.scrollIntoView?.({ block: 'center' }); el.click(); await quadro(); await sleep(opc.espera ?? 80); return true; },
+  async fecha() { for (let i = 0; i < 5; i++) { const b = D.querySelector('.modal-bg [data-close], .modal [data-close], .dlg [data-r="1"], #tok'); if (!b) break; b.click(); await sleep(80); } },
+  largura(onde) {
+    const de = D.documentElement; const ov = de.scrollWidth - de.clientWidth;
+    if (ov > 1) {
+      const Wd = de.clientWidth; let quem = '';
+      for (const e of D.querySelectorAll('body *')) { const r = e.getBoundingClientRect(); if (r.right > Wd + 1 && r.width > 0) { let a = e, c = false; while ((a = a.parentElement)) { if (/(auto|scroll|hidden|clip)/.test(W.getComputedStyle(a).overflowX)) { c = true; break; } } if (!c) quem = e.tagName.toLowerCase() + (e.id ? '#' + e.id : '') + (e.className && typeof e.className === 'string' ? '.' + e.className.trim().split(/\s+/).join('.') : ''); } }
+      F.largura.push(`${onde}: ${ov}px a mais${quem ? ' (' + quem + ')' : ''}`);
+    }
+  },
+  textoOk(txt, onde) {
+    if (/undefined|NaN|\[object|\bnull\b/.test(txt)) T.falha('outros', `${onde}: texto com valor inválido`);
+    if (/[–—]/.test(txt)) T.falha('outros', `${onde}: texto com travessão (vira "?" no sistema do hospital)`);
+  },
+  async carrega(largura) {
+    $('#app').style.width = largura ? largura + 'px' : '100%';
+    await new Promise(res => { fr.onload = res; fr.src = APP.url + (APP.url.includes('?') ? '&' : '?') + 't=' + Date.now() + '#/'; });
+    W = fr.contentWindow; D = fr.contentDocument; ligaErros();
+  },
+  async pdf() {
+    try {
+      const blob = await (await fetch('amostra.pdf', { cache: 'no-store' })).blob();
+      const file = new File([blob], 'amostra.pdf', { type: 'application/pdf' });
+      const mod = await import(APP.pdfModulo);
+      const t0 = performance.now(); const r = await mod[APP.pdfFuncao](file);
+      const txt = typeof r === 'string' ? r : [r.text, ...(r.lines || []).map(l => typeof l === 'string' ? l : (l.text || l.str || JSON.stringify(l)))].join(' ');
+      if (!/CREATININA/i.test(txt)) T.falha('outros', 'PDF lido, mas o texto do laudo não apareceu');
+      return performance.now() - t0;
+    } catch (e) { T.falha('erros', 'leitura de PDF falhou: ' + (e.message || e)); return null; }
+  },
+};
+function ligaErros() {
+  W.print = () => {}; W.alert = () => {}; W.confirm = () => true;
+  W.addEventListener('error', e => F.erros.push(`${etapaAtual}: ${e.message || 'erro'}${e.filename ? ' (' + e.filename.split('/').pop() + ':' + e.lineno + ')' : ''}`));
+  W.addEventListener('unhandledrejection', e => F.erros.push(`${etapaAtual}: promessa rejeitada: ${(e.reason && (e.reason.message || e.reason)) || ''}`.slice(0, 300)));
+  W.addEventListener('store-error', e => F.erros.push(`${etapaAtual}: erro ao salvar: ${e.detail?.code || e.detail?.message || ''}`));
+  const ce = W.console.error.bind(W.console);
+  W.console.error = (...a) => { const m = a.map(x => x && x.message ? x.message : String(x)).join(' '); if (!/favicon|ResizeObserver/.test(m)) F.erros.push(`${etapaAtual}: ${m.slice(0, 300)}`); ce(...a); };
+}
+
+// ------------- execução -------------
+async function roda() {
+  $('#intro').style.display = 'none'; $('#prog').style.display = ''; $('#res').classList.remove('on');
+  for (const k in F) F[k] = []; tempos.length = 0;
+  fr = $('#app'); const ini = performance.now(); const pb = $('#pb');
+  guardaChaves();
+  const extras = {};
+  try {
+    T.etapa('Criando pacientes fictícios...');
+    for (const [k, v] of Object.entries(APP.preparo || {})) localStorage.setItem(k, v);
+    for (const [k, v] of Object.entries(APP.sessaoPreparo || {})) sessionStorage.setItem(k, v);
+    const cod = await (await fetch('dados.js', { cache: 'no-store' })).text();
+    (0, eval)(cod);
+    const dados = JSON.parse(localStorage.getItem(APP.chavesTeste[0]) || '{}');
+    const ids = Object.keys(dados.pacientes || {});
+    extras.pacientes = ids.length;
+    const total = APP.roteiro.length; let i = 0;
+    for (const passo of APP.roteiro) {
+      pb.style.width = Math.round(i++ / total * 100) + '%';
+      try { const r = await passo(T, ids); if (r && typeof r === 'object') Object.assign(extras, r); }
+      catch (e) { F.erros.push(`${etapaAtual}: o roteiro parou: ${e.message || e}`); }
+    }
+    pb.style.width = '100%';
+  } finally {
+    devolveChaves();
+    fr.src = 'about:blank';
+  }
+  extras.duracao = (performance.now() - ini) / 1000;
+  mostra(extras);
+}
+
+function info() {
+  const ua = navigator.userAgent;
+  const nav = /CriOS/.test(ua) ? 'Chrome (iPhone)' : /FxiOS/.test(ua) ? 'Firefox (iPhone)' : /EdgiOS/.test(ua) ? 'Edge (iPhone)' : /iPhone|iPad/.test(ua) && /Safari/.test(ua) ? 'Safari' : /Edg\//.test(ua) ? 'Edge' : /Chrome\//.test(ua) ? 'Chrome' : /Firefox\//.test(ua) ? 'Firefox' : /Safari/.test(ua) ? 'Safari' : 'outro';
+  const ios = (ua.match(/OS (\d+)_(\d+)/) || []).slice(1).join('.');
+  const andr = (ua.match(/Android ([\d.]+)/) || [])[1];
+  return { nav, so: ios ? `iOS ${ios}` : andr ? `Android ${andr}` : /Mac OS X/.test(ua) ? 'macOS' : /Windows/.test(ua) ? 'Windows' : 'outro', tela: `${screen.width}x${screen.height} @${devicePixelRatio}x`, ua };
+}
+function mostra(x) {
+  const s = [...tempos].sort((a, b) => a - b); const med = s.length ? s[Math.floor(s.length / 2)] : 0; const pior = s.length ? s[s.length - 1] : 0;
+  const nGraves = F.erros.length + F.outros.length, nAviso = F.largura.length + F.lentas.length;
+  const sel = $('#selo'); sel.className = 'selo ' + (nGraves ? 'bad' : nAviso ? 'warn' : 'ok');
+  sel.querySelector('i').textContent = nGraves ? '!' : nAviso ? '!' : '✓';
+  sel.querySelector('span').textContent = nGraves ? `${nGraves} falha${nGraves > 1 ? 's' : ''} encontrada${nGraves > 1 ? 's' : ''}` : nAviso ? `Funcionou, com ${nAviso} aviso${nAviso > 1 ? 's' : ''}` : 'Sem falhas';
+  const I = info(); const seg = v => (v / 1000).toFixed(2).replace('.', ',') + ' s';
+  const k = [['Navegador', `${I.nav} - ${I.so}`], ['Pacientes fictícios', x.pacientes ?? '-'], ['Abrir a lista', x.lista != null ? seg(x.lista) : '-'], ['Trocar de tela (normal)', seg(med)], ['Trocar de tela (pior)', seg(pior)], ['Telas percorridas', s.length], ['Leitura de PDF', x.pdf != null ? seg(x.pdf) : 'falhou'], ['Duração do teste', Math.round(x.duracao) + ' s']];
+  $('#kpis').innerHTML = k.map(([a, b]) => `<div class="kpi"><small>${a}</small><b>${String(b).replace(/</g, '&lt;')}</b></div>`).join('');
+  const li = (arr, cls, t) => arr.slice(0, 40).map(m => `<li class="${cls}"><span class="t">${t}:</span> ${m.replace(/</g, '&lt;')}</li>`).join('');
+  $('#falhas').innerHTML = li(F.erros, 'bad', 'Erro') + li(F.outros, 'bad', 'Falha') + li(F.largura, 'warn', 'Tela mais larga') + li(F.lentas, 'warn', 'Lento');
+  const txt = [`TESTE NO APARELHO - ${APP.nome}`, `Data: ${new Date().toLocaleString('pt-BR')}`, `Navegador: ${I.nav} - ${I.so} - tela ${I.tela}`, `Agente: ${I.ua}`,
+    `Resultado: ${sel.querySelector('span').textContent}`, ...k.slice(1).map(([a, b]) => `${a}: ${b}`),
+    ...(F.erros.length ? ['', 'ERROS:', ...F.erros.map(m => '- ' + m)] : []), ...(F.outros.length ? ['', 'FALHAS:', ...F.outros.map(m => '- ' + m)] : []),
+    ...(F.largura.length ? ['', 'TELA MAIS LARGA QUE O APARELHO:', ...F.largura.map(m => '- ' + m)] : []), ...(F.lentas.length ? ['', 'LENTAS:', ...F.lentas.map(m => '- ' + m)] : [])].join('\n');
+  $('#txt').value = txt;
+  $('#prog').style.display = 'none'; $('#res').classList.add('on'); window.scrollTo(0, 0);
+}
+$('#go').onclick = () => roda();
+$('#denovo').onclick = () => roda();
+$('#copiar').onclick = async () => {
+  const t = $('#txt').value;
+  try { await navigator.clipboard.writeText(t); $('#copiar').textContent = 'Copiado'; }
+  catch (e) { const ta = $('#txt'); ta.style.display = ''; ta.focus(); ta.select(); try { document.execCommand('copy'); $('#copiar').textContent = 'Copiado'; } catch (e2) { $('#copiar').textContent = 'Selecione o texto abaixo e copie'; } }
+  setTimeout(() => { $('#copiar').textContent = 'Copiar resultado'; }, 2500);
+};
+$('#compart').onclick = async () => { const t = $('#txt').value; if (navigator.share) { try { await navigator.share({ title: 'Teste no aparelho', text: t }); } catch (e) {} } else $('#copiar').click(); };
+</script>
+</body>
+</html>

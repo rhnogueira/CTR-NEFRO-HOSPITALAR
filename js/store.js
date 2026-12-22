@@ -7,7 +7,9 @@ import { firebaseConfig } from './config.js';
 import { demoData } from './demo.js';
 
 const FB_VER = '10.12.2';
-const LS = 'nefrohosp_v3';
+// Modo teste (página /teste): pacientes fictícios guardados à parte, nunca usa o Firebase nem os dados reais.
+export const TESTE = /[?&]teste\b/.test(location.search);
+const LS = TESTE ? 'nefrohosp_teste' : 'nefrohosp_v3';
 let mode = 'local', fb = null;
 let cache = { pacientes: {}, config: {} };
 let cfgOk = false;
@@ -20,7 +22,7 @@ const avisa = (pend = false) => ouvintes.forEach(f => f(Object.values(cache.paci
 function falha(e) { console.error(e); window.dispatchEvent(new CustomEvent('store-error', { detail: e })); }
 
 export async function init() {
-  if (firebaseConfig && firebaseConfig.projectId) {
+  if (!TESTE && firebaseConfig && firebaseConfig.projectId) {
     const appMod = await import(`https://www.gstatic.com/firebasejs/${FB_VER}/firebase-app.js`);
     const authMod = await import(`https://www.gstatic.com/firebasejs/${FB_VER}/firebase-auth.js`);
     const fsMod = await import(`https://www.gstatic.com/firebasejs/${FB_VER}/firebase-firestore.js`);
