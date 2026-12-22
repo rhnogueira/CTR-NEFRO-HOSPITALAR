@@ -26,10 +26,12 @@ export const primeiroNome = n => (n || '').split(/\s+/)[0] || '';
 export const nomeBonito = n => (n || '').toLowerCase().split(/\s+/).map(w => PART.includes(w) ? w : w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
 
 // ---------------- Exames ----------------
-export const datasExames = p => Object.keys(p.exames || {}).sort();
+const DATA_OK = /^\d{4}-\d{2}-\d{2}$/;
+const numOk = v => { if (v == null || v === '') return null; const n = typeof v === 'number' ? v : Number(String(v).replace(',', '.')); return Number.isFinite(n) ? n : null; };
+export const datasExames = p => Object.keys(p.exames || {}).filter(d => DATA_OK.test(d) && p.exames[d] && typeof p.exames[d] === 'object').sort();
 export function ultimo(p, k, ate) {
   const ds = datasExames(p).filter(d => !ate || d <= ate);
-  for (let i = ds.length - 1; i >= 0; i--) { const v = p.exames[ds[i]][k]; if (v != null && v !== '') return { v: Number(v), d: ds[i] }; }
+  for (let i = ds.length - 1; i >= 0; i--) { const v = numOk(p.exames[ds[i]][k]); if (v != null) return { v, d: ds[i] }; }
   return null;
 }
 export function primeiro(p, k) {
@@ -43,7 +45,7 @@ export function statusEx(k, v) {
   if (e.max != null && v > e.max) return v > e.max * 1.5 ? 'bad' : 'warn';
   return 'ok';
 }
-export function serie(p, k) { return datasExames(p).filter(d => p.exames[d][k] != null && p.exames[d][k] !== '').map(d => ({ d, v: Number(p.exames[d][k]) })); }
+export function serie(p, k) { return datasExames(p).map(d => ({ d, v: numOk(p.exames[d][k]) })).filter(x => x.v != null); }
 export function tendencia(p, k) {
   const s = serie(p, k); if (s.length < 2) return '';
   const a = s[s.length - 2].v, b = s[s.length - 1].v; if (a === b) return '=';

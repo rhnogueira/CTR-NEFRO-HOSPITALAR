@@ -136,6 +136,23 @@ export const HOSPITAIS_PADRAO = [
   { id: 'hmc', sigla: 'HMC', nome: 'Hospital Municipal de Cuiabá', curto: 'HMC' },
 ];
 const hospital = () => (st.config.hospitais || []).find(h => h.id === st.hosp) || (st.config.hospitais || [])[0] || HOSPITAIS_PADRAO[0];
+// Blindagem contra registros incompletos ou de versões antigas: listas sempre como listas,
+// avaliações com os campos de múltipla escolha como listas, nome nunca vazio.
+const LISTAS_AVAL = ['diurese', 'queixas', 'evol', 'cond', 'frases'];
+function normPac(p) {
+  if (!p || typeof p !== 'object') return p;
+  const arr = v => (Array.isArray(v) ? v.filter(x => x && typeof x === 'object') : []);
+  const aval = {};
+  for (const [d, a] of Object.entries(p.aval && typeof p.aval === 'object' ? p.aval : {})) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || !a || typeof a !== 'object') continue;
+    const b = { ...a };
+    for (const k of LISTAS_AVAL) if (b[k] != null && !Array.isArray(b[k])) b[k] = String(b[k]).trim() ? [String(b[k])] : [];
+    aval[d] = b;
+  }
+  return { ...p, nome: String(p.nome ?? '').trim() || 'PACIENTE SEM NOME', aval, exames: p.exames && typeof p.exames === 'object' ? p.exames : {},
+    prescricoes: arr(p.prescricoes), sessoes: arr(p.sessoes), acessos: arr(p.acessos), evolucoes: arr(p.evolucoes), imagens: arr(p.imagens), hist: Array.isArray(p.hist) ? p.hist : [],
+    sorologias: p.sorologias && typeof p.sorologias === 'object' ? p.sorologias : {} };
+}
 const pac = () => st.pacientes.find(p => p.id === st.pid);
 
 function toast(msg) {
@@ -201,7 +218,7 @@ async function start() {
     if (!st._w) st._w = S.watch((ps, cfg, pend) => {
       if (st.bloqueado) return;
       const antes = st.pacientes;
-      st.pacientes = ps; st.config = cfg || {}; st.pend = pend;
+      st.pacientes = ps.map(normPac); st.config = cfg || {}; st.pend = pend;
       // Hospitais padrão: acrescenta no banco os que ainda não existem (primeiro acesso ou hospital novo)
       const hs = st.config.hospitais || [];
       const faltam = HOSPITAIS_PADRAO.filter(h => !hs.some(x => x.id === h.id));
