@@ -228,7 +228,7 @@ export function lerTextoLaudo(texto) {
     for (const parte of l.split(/\s\/\s|\|/)) {
       const t = parte.trim();
       for (const { k, s } of sins) {
-        const re = new RegExp(`(^|[^a-z])${s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[^0-9a-z]{0,25}?(\\d{1,3}(?:\\.\\d{3})+(?:,\\d+)?|\\d+(?:[.,]\\d+)?)`);
+        const re = new RegExp(`(^|[^a-z])${s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[^0-9a-z]{0,60}?(\\d{1,3}(?:\\.\\d{3})+(?:,\\d+)?|\\d+(?:[.,]\\d+)?)`);
         const m = t.match(re);
         if (m && out[k] == null) { const v = num(m[2]); if (v != null) { out[k] = v; break; } }
       }
@@ -274,7 +274,7 @@ export function lerLaudoEstruturado(texto) {
   const T = String(texto || '');
   const g = re => (T.match(re) || [])[1]?.trim() || '';
   const pac = {
-    nome: g(/Paciente:\s*(.+?)\s{2,}Prontu/i) || g(/Paciente:\s*([^\n]+?)\s*(?:Prontu|\n)/i),
+    nome: (g(/Paciente\s*\.?:\s*(.+?)\s{2,}Prontu/i) || g(/Paciente\s*\.?:\s*([^\n]+?)\s*(?:Prontu|\n|$)/i) || g(/\bNome(?:\s+do\s+paciente)?\s*\.?:\s*([^\n]+?)(?:\s{2,}|\n|$)/i)).replace(/\s{2,}.*$/, ''),
     prontuario: g(/Prontu[áa]rio:\s*(\d+)/i),
     nascimento: ISO(g(/Nascimento:\s*(\d{2}\/\d{2}\/\d{4})/i)),
     idade: num(g(/Idade:\s*(\d+)/i)),

@@ -45,7 +45,8 @@
       <li>Cria cerca de 160 pacientes <b>fictícios</b> só neste aparelho, num modo separado.</li>
       <li><b>Não acessa o Firebase nem os pacientes reais</b>, e não altera nada do sistema.</li>
       <li>Percorre sozinho listas, fichas, abas, exames, documentos e a leitura de PDF, medindo tempo e procurando erros e telas que estouram a largura.</li>
-      <li>Leva de 2 a 6 minutos. Deixe a tela ligada e o app aberto até o fim.</li>
+      <li>Também testa a leitura de laudos de laboratório e de imagem (PDF, PDF escaneado e foto), inclusive o reconhecimento de texto, que precisa de internet.</li>
+      <li>Leva de 3 a 8 minutos. Deixe a tela ligada e o app aberto até o fim.</li>
       <li>No final, os dados de teste são apagados.</li>
     </ul>
     <div style="margin-top:12px"><button class="btn" id="go">Iniciar teste</button></div>
@@ -92,12 +93,32 @@ const APP = {
     async T => { T.etapa('Tela pequena (320 px)'); await T.carrega(320); await T.espera('.pcard', 15000);
       for (const h of ['#/', '#/p/z1/hoje', '#/p/z1/exames', '#/p/z2/hoje', '#/p/z3/cadastro', '#/passagem', '#/mais']) await T.vai(h, '320px ' + h); },
     async T => { T.etapa('Segurança (textos maliciosos)'); if (T.w.__xss) T.falha('outros', 'código injetado foi executado (falha de segurança)'); },
-    async T => { T.etapa('Leitura de laudo em PDF'); return { pdf: await T.pdf() }; },
+    async T => {
+      const U = await import('../js/util.js'), P = await import('../js/pdf.js'), TR = await import('../js/transcricao.js');
+      // mesmo caminho do app: PDF com texto -> leitor; foto ou PDF escaneado -> reconhecimento de texto (OCR)
+      const lab = async f => { const foto = /^image\//.test(f.type); let t = foto ? '' : await P.lerPdf(f); let ocr = false;
+        if (t.replace(/\s/g, '').length < 40) { t = (await TR.transcrever(f)).texto; ocr = true; }
+        const L = U.lerLaudoEstruturado(t); const ds = Object.keys(L.porData).sort(); const v = ds.length ? L.porData[ds[ds.length - 1]] : U.lerTextoLaudo(t);
+        return { v, nome: L.paciente.nome, datas: ds.length, ocr }; };
+      const espera = (r, k, val) => r.v[k] === val ? null : `${k} esperado ${val}, lido ${r.v[k] ?? 'nada'}`;
+      await T.caso('PDF do laboratório (Laborsan)', async () => { const r = await lab(await T.arquivo('lab_laborsan_basico.pdf')); return { falha: espera(r, 'cr', 2.3) || espera(r, 'k', 5.1) || (/JOAO/.test(r.nome) ? null : 'nome do paciente não lido'), obs: Object.keys(r.v).length + ' exames' }; });
+      await T.caso('PDF com duas datas', async () => { const r = await lab(await T.arquivo('lab_duas_datas_diferentes.pdf')); return { falha: (r.datas === 2 ? null : 'datas lidas: ' + r.datas) || espera(r, 'cr', 2.3) }; });
+      await T.caso('PDF de outro laboratório (tabela)', async () => { const r = await lab(await T.arquivo('lab_outro_tabela.pdf')); return { falha: espera(r, 'cr', 3.4) || espera(r, 'na', 131) }; });
+      await T.caso('PDF com hemograma e gasometria', async () => { const r = await lab(await T.arquivo('lab_hemograma_gasometria.pdf')); return { falha: espera(r, 'hb', 8.9) || espera(r, 'plaq', 98) }; });
+      await T.caso('PDF escaneado (reconhecimento de texto)', async () => { const r = await lab(await T.arquivo('lab_escaneado.pdf')); return { falha: (r.ocr ? null : 'não usou o reconhecimento') || espera(r, 'cr', 2.3) || espera(r, 'k', 5.1) }; }, 180000);
+      await T.caso('Foto de laudo de imagem (USG)', async () => { const r = await TR.transcrever(await T.arquivo('img_usg_foto.jpg')); const c = TR.acharConclusao(r.texto);
+        return { falha: (/rins/i.test(TR.acharTipo(r.texto) || '') ? null : 'tipo do exame não reconhecido') || (/nefropatia/i.test(c) ? null : 'conclusão incompleta: ' + c.slice(0, 60)), obs: r.metodo }; }, 180000);
+      await T.caso('Foto de laudo de imagem (TC, PNG)', async () => { const r = await TR.transcrever(await T.arquivo('img_tc_foto.png')); return { falha: /cisto/i.test(TR.acharConclusao(r.texto)) ? null : 'conclusão não encontrada' }; }, 180000);
+      await T.caso('PDF escaneado de imagem', async () => { const r = await TR.transcrever(await T.arquivo('img_usg_escaneado.pdf')); return { falha: (r.metodo === 'ocr' ? null : 'não usou o reconhecimento') || (/nefropatia/i.test(TR.acharConclusao(r.texto)) ? null : 'conclusão incompleta') }; }, 180000);
+      await T.caso('PDF de imagem com texto', async () => { const r = await TR.transcrever(await T.arquivo('img_usg_rins_texto.pdf')); return { falha: /nefropatia/i.test(TR.acharConclusao(r.texto)) ? null : 'conclusão incompleta' }; });
+      for (const [arq, tipo] of [['ruim_corrompido.pdf', 'danificado'], ['ruim_criptografado.pdf', 'senha'], ['ruim_nao_e_pdf.pdf', 'nao-pdf'], ['vazio.pdf', 'vazio']])
+        await T.caso('Arquivo ruim: ' + tipo, async () => { try { await P.lerPdf(await T.arquivo(arq)); return { falha: 'aceitou um arquivo inválido' }; } catch (e) { return e.amigavel && e.tipo === tipo ? { obs: 'mensagem clara' } : { falha: 'mensagem confusa: ' + (e.message || e) }; } });
+    },
   ],
 };
 const $ = s => document.querySelector(s);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const F = { erros: [], largura: [], lentas: [], outros: [] };
+const F = { erros: [], largura: [], lentas: [], outros: [], info: [] };
 const tempos = [];
 let fr, W, D, etapaAtual = '';
 const salvos = {};
@@ -131,6 +152,19 @@ const T = {
       for (const e of D.querySelectorAll('body *')) { const r = e.getBoundingClientRect(); if (r.right > Wd + 1 && r.width > 0) { let a = e, c = false; while ((a = a.parentElement)) { if (/(auto|scroll|hidden|clip)/.test(W.getComputedStyle(a).overflowX)) { c = true; break; } } if (!c) quem = e.tagName.toLowerCase() + (e.id ? '#' + e.id : '') + (e.className && typeof e.className === 'string' ? '.' + e.className.trim().split(/\s+/).join('.') : ''); } }
       F.largura.push(`${onde}: ${ov}px a mais${quem ? ' (' + quem + ')' : ''}`);
     }
+  },
+  info(t) { F.info.push(t); },
+  async arquivo(nome, tipo) {
+    if (nome === 'vazio.pdf') return new File([], nome, { type: 'application/pdf' });
+    const b = await (await fetch('arquivos/' + nome, { cache: 'no-store' })).blob();
+    return new File([b], nome, { type: tipo || (nome.endsWith('.pdf') ? 'application/pdf' : nome.endsWith('.png') ? 'image/png' : nome.endsWith('.jpg') ? 'image/jpeg' : 'application/octet-stream') });
+  },
+  // roda um caso com tempo limite e registra o resultado
+  async caso(nome, fn, limite = 120000) {
+    T.etapa('Laudo: ' + nome); const t0 = performance.now();
+    try { const r = await Promise.race([fn(), new Promise((_, n) => setTimeout(() => n(new Error('demorou mais de ' + limite / 1000 + ' s')), limite))]); const s = ((performance.now() - t0) / 1000).toFixed(1).replace('.', ',');
+      if (r && r.falha) { T.falha('outros', r.falha); T.info(`${nome}: FALHOU (${s} s) - ${r.falha}`); } else T.info(`${nome}: ok (${s} s)${r && r.obs ? ' - ' + r.obs : ''}`); }
+    catch (e) { T.falha('erros', String(e.message || e)); T.info(`${nome}: ERRO - ${e.message || e}`); }
   },
   textoOk(txt, onde) {
     if (/undefined|NaN|\[object|\bnull\b/.test(txt)) T.falha('outros', `${onde}: texto com valor inválido`);
@@ -207,14 +241,14 @@ function mostra(x) {
   sel.querySelector('i').textContent = nGraves ? '!' : nAviso ? '!' : '✓';
   sel.querySelector('span').textContent = nGraves ? `${nGraves} falha${nGraves > 1 ? 's' : ''} encontrada${nGraves > 1 ? 's' : ''}` : nAviso ? `Funcionou, com ${nAviso} aviso${nAviso > 1 ? 's' : ''}` : 'Sem falhas';
   const I = info(); const seg = v => (v / 1000).toFixed(2).replace('.', ',') + ' s';
-  const k = [['Navegador', `${I.nav} - ${I.so}`], ['Pacientes fictícios', x.pacientes ?? '-'], ['Abrir a lista', x.lista != null ? seg(x.lista) : '-'], ['Trocar de tela (normal)', seg(med)], ['Trocar de tela (pior)', seg(pior)], ['Telas percorridas', s.length], ['Leitura de PDF', x.pdf != null ? seg(x.pdf) : 'falhou'], ['Duração do teste', Math.round(x.duracao) + ' s']];
+  const k = [['Navegador', `${I.nav} - ${I.so}`], ['Pacientes fictícios', x.pacientes ?? '-'], ['Abrir a lista', x.lista != null ? seg(x.lista) : '-'], ['Trocar de tela (normal)', seg(med)], ['Trocar de tela (pior)', seg(pior)], ['Telas percorridas', s.length], ['Laudos testados', F.info.length ? `${F.info.filter(m => /: ok/.test(m)).length} de ${F.info.length} ok` : '-'], ['Duração do teste', Math.round(x.duracao) + ' s']];
   $('#kpis').innerHTML = k.map(([a, b]) => `<div class="kpi"><small>${a}</small><b>${String(b).replace(/</g, '&lt;')}</b></div>`).join('');
   const li = (arr, cls, t) => arr.slice(0, 40).map(m => `<li class="${cls}"><span class="t">${t}:</span> ${m.replace(/</g, '&lt;')}</li>`).join('');
-  $('#falhas').innerHTML = li(F.erros, 'bad', 'Erro') + li(F.outros, 'bad', 'Falha') + li(F.largura, 'warn', 'Tela mais larga') + li(F.lentas, 'warn', 'Lento');
+  $('#falhas').innerHTML = li(F.erros, 'bad', 'Erro') + li(F.outros, 'bad', 'Falha') + li(F.largura, 'warn', 'Tela mais larga') + li(F.lentas, 'warn', 'Lento') + li(F.info, '', 'Laudos');
   const txt = [`TESTE NO APARELHO - ${APP.nome}`, `Data: ${new Date().toLocaleString('pt-BR')}`, `Navegador: ${I.nav} - ${I.so} - tela ${I.tela}`, `Agente: ${I.ua}`,
     `Resultado: ${sel.querySelector('span').textContent}`, ...k.slice(1).map(([a, b]) => `${a}: ${b}`),
     ...(F.erros.length ? ['', 'ERROS:', ...F.erros.map(m => '- ' + m)] : []), ...(F.outros.length ? ['', 'FALHAS:', ...F.outros.map(m => '- ' + m)] : []),
-    ...(F.largura.length ? ['', 'TELA MAIS LARGA QUE O APARELHO:', ...F.largura.map(m => '- ' + m)] : []), ...(F.lentas.length ? ['', 'LENTAS:', ...F.lentas.map(m => '- ' + m)] : [])].join('\n');
+    ...(F.largura.length ? ['', 'TELA MAIS LARGA QUE O APARELHO:', ...F.largura.map(m => '- ' + m)] : []), ...(F.lentas.length ? ['', 'LENTAS:', ...F.lentas.map(m => '- ' + m)] : []), ...(F.info.length ? ['', 'LEITURA DE LAUDOS (laboratório e imagem):', ...F.info.map(m => '- ' + m)] : [])].join('\n');
   $('#txt').value = txt;
   $('#prog').style.display = 'none'; $('#res').classList.add('on'); window.scrollTo(0, 0);
 }

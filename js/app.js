@@ -855,7 +855,8 @@ function formImagem(p, r, depois) {
     onMount: m => {
       const f = m.querySelector('#imf'); const msg = t => { m.querySelector('#imst').textContent = t; };
       m.querySelector('#impdf').onclick = () => {
-        const fi = document.createElement('input'); fi.type = 'file'; fi.accept = 'application/pdf,.pdf,image/*'; fi.style.display = 'none'; document.body.appendChild(fi);
+        document.getElementById('imgin')?.remove();
+        const fi = document.createElement('input'); fi.type = 'file'; fi.id = 'imgin'; fi.accept = 'application/pdf,.pdf,image/*'; fi.style.cssText = 'position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0'; document.body.appendChild(fi);
         fi.onchange = async () => {
           const file = fi.files[0]; fi.remove(); if (!file) return;
           const bt = m.querySelector('#impdf'); bt.disabled = true;
@@ -869,7 +870,7 @@ function formImagem(p, r, depois) {
             const tp = T.acharTipo(r0.texto); if (tp && !r.id) f.tipo.value = tp;
             f.laudo.rows = Math.min(20, Math.max(9, r0.texto.split('\n').length));
             msg(r0.metodo === 'ocr' ? `Laudo transcrito por reconhecimento de texto (${r0.paginas} pág.). Confira com o original: nomes e números podem ter erros de leitura.` : `Laudo transcrito do próprio PDF (${r0.paginas} pág.), texto integral. Confira tipo, data e conclusão antes de salvar.`);
-          } catch (e) { msg(`Não foi possível transcrever: ${e.message || e}. Copie e cole o texto do laudo.`); }
+          } catch (e) { msg(`Não foi possível transcrever: ${String(e.message || e).replace(/\.$/, '')}.${e.amigavel ? '' : ' Copie e cole o texto do laudo.'}`); }
           finally { bt.disabled = false; }
         };
         fi.click();
@@ -1231,7 +1232,7 @@ function vImportar(v) {
   v.innerHTML = `<div class="pg narrow"><div class="pg-h"><h1 class="ttl">Importar - ${esc(hospital().sigla)}</h1></div>
     <div class="chips"><a class="ch ${aba === 'exames' ? 'on' : ''}" href="#/importar">Importar exames</a><a class="ch ${aba === 'pacientes' ? 'on' : ''}" href="#/importar/pacientes">Importar pacientes</a></div>
     ${aba === 'exames' ? `<section class="card"><h3>Enviar exames</h3>
-      <label class="drop"><input type="file" id="pdf" accept="application/pdf,.pdf" multiple hidden>${I.doc}<b>Selecionar PDF do laudo</b><small>Laudos digitais (texto selecionável)</small></label>
+      <label class="drop"><input type="file" id="pdf" accept="application/pdf,.pdf,image/*" multiple hidden>${I.doc}<b>Selecionar PDF ou foto do laudo</b><small>PDF do laboratório (melhor) ou foto/digitalização</small></label>
       <textarea id="txl" rows="7" placeholder="...ou cole aqui o texto do laudo, da página do portal ou do sistema. Também aceita o formato curto: UR 98 / CR 2,4 / K 5,1"></textarea>
       <div class="g2"><div class="f"><label>Data de referência (texto sem data)</label><input type="date" id="dref" value="${hojeISO()}"></div>
       <div class="f"><label>Paciente</label><select id="pimp"><option value="">Detectar pelo nome no laudo</option>${ordenados(ativosHosp()).map(p => `<option value="${p.id}">${esc(p.leito ? p.leito + ' - ' : '')}${esc(p.nome)}</option>`).join('')}</select></div></div>
@@ -1272,21 +1273,39 @@ function vImportar(v) {
 // Acha o paciente já cadastrado (prontuário ou nome); senão, é paciente novo.
 function acharPaciente(P, texto) {
   const todos = st.pacientes.filter(p => C.ATIVOS.includes(p.status || 'acomp'));
-  return (P.prontuario && todos.find(p => p.prontuario && String(p.prontuario) === String(P.prontuario)))
+  // prontuário só vale com nome compatível: cada hospital tem a sua numeração, e o mesmo número pode ser de outra pessoa
+  const pal = n => semAcento(n || '').split(/\s+/).filter(w => w.length > 2 && !['DOS', 'DAS', 'DES'].includes(w.toUpperCase()));
+  const parecido = (a, b) => { const A = pal(a), B = pal(b); if (!A.length || !B.length) return true; return A.filter(w => B.includes(w)).length / Math.min(A.length, B.length) >= 0.6; };
+  return (P.prontuario && todos.find(p => p.prontuario && String(p.prontuario) === String(P.prontuario) && parecido(p.nome, P.nome)))
     || (P.nome && todos.find(p => semAcento(p.nome) === semAcento(P.nome)))
     || (!P.nome && texto && acharNomeNoTexto(texto, todos)) || null;
 }
 const hospDoLaudo = P => { const hs = st.config.hospitais || []; return (P.unidade && hs.find(h => semAcento(P.unidade).includes(semAcento(h.nome)))) || hospital(); };
 function lerLaudoCompleto(texto) {
   const L = lerLaudoEstruturado(texto);
-  if (!Object.keys(L.porData).length) {
+  const ds = Object.keys(L.porData);
+  if (!ds.length) {
     const vals = lerTextoLaudo(texto);
-    if (Object.keys(vals).length) {
-      const dm = texto.match(/(?:coleta|data)[^\d]{0,20}(\d{2})\/(\d{2})\/(\d{4})/i) || texto.match(/(\d{2})\/(\d{2})\/(\d{4})/);
-      L.porData = { [dm ? `${dm[3]}-${dm[2]}-${dm[1]}` : hojeISO()]: vals };
-    }
+    if (Object.keys(vals).length) L.porData = { [dataDaColeta(texto)]: vals };
+  } else if (ds.length === 1) {
+    // laudo de uma data só: completa com o que a leitura linha a linha achou e o leitor por blocos não pegou (ex.: gasometria em tabela)
+    const vals = lerTextoLaudo(texto);
+    const COMPLETA = ['ph', 'pco2', 'bic', 'lac', 'hb', 'ht', 'leuc', 'plaq'];
+    for (const [k, v] of Object.entries(vals)) if (COMPLETA.includes(k) && L.porData[ds[0]][k] == null) L.porData[ds[0]][k] = v;
   }
   return L;
+}
+// Data da coleta em laudos sem "Coletado em": nunca usa a data de nascimento nem a de liberação
+function dataDaColeta(texto) {
+  const T = String(texto || '');
+  const iso = m => `${m[3]}-${m[2]}-${m[1]}`;
+  let m = T.match(/colet\w*[^\d\n]{0,25}(\d{2})\/(\d{2})\/(\d{4})/i);
+  if (m) return iso(m);
+  for (const x of T.matchAll(/([^\n]{0,30}?)(\d{2})\/(\d{2})\/(\d{4})/g)) {
+    if (/nasc|libera|emiss|impress|dn\b/i.test(x[1])) continue;
+    return `${x[4]}-${x[3]}-${x[2]}`;
+  }
+  return hojeISO();
 }
 function novoPacienteDe(d) {
   return { nome: up(d.nome), prontuario: d.prontuario || '', nascimento: d.nascimento || '', idade: d.idade ?? idadeDe(d.nascimento), sexo: d.sexo || 'M',
@@ -1303,7 +1322,7 @@ function juntarExames(p, porData) {
 function novoPaciente() {
   openModal({
     title: 'Novo paciente',
-    body: `<label class="drop grande"><input type="file" id="pdfnovo" accept="application/pdf,.pdf" multiple hidden>${I.doc}<b>Enviar PDF do laudo</b>
+    body: `<label class="drop grande"><input type="file" id="pdfnovo" accept="application/pdf,.pdf,image/*" multiple hidden>${I.doc}<b>Enviar PDF do laudo</b>
         <small>Nome, idade, sexo, prontuário, hospital, setor e exames são preenchidos sozinhos. Pode enviar vários laudos de uma vez.</small></label>
       <button class="btn ghost block" id="manual">${I.lapis}Preencher manualmente</button>`,
     onMount: m => {
@@ -1319,17 +1338,25 @@ async function importarPdfs(files, pidEscolhido = '') {
   for (let i = 0; i < files.length; i++) {
     const pr = $('#lprog'); if (pr) pr.textContent = files.length > 1 ? `Lendo ${i + 1} de ${files.length}...` : 'Lendo o PDF...';
     try {
-      const texto = await lerPdf(files[i]); const L = lerLaudoCompleto(texto);
+      const ehFoto = /^image\//.test(files[i].type) || /\.(jpe?g|png|heic|heif|webp)$/i.test(files[i].name || '');
+      let texto = ehFoto ? '' : await lerPdf(files[i]);
+      if (texto.replace(/\s/g, '').length < 40) {
+        // PDF escaneado (só imagem): reconhece o texto (OCR) e lê os exames do texto reconhecido
+        const pr2 = $('#lprog'); if (pr2) pr2.textContent = `${ehFoto ? 'Foto do laudo' : 'PDF escaneado'}: reconhecendo o texto (pode levar até 1 minuto)...`;
+        const T = await import('./transcricao.js');
+        texto = (await T.transcrever(files[i], m => { const p3 = $('#lprog'); if (p3) p3.textContent = m; })).texto;
+      }
+      const L = lerLaudoCompleto(texto);
       const achado = pidEscolhido ? S.getPaciente(pidEscolhido) : acharPaciente(L.paciente, texto);
       itens.push({ arq: files[i].name, texto, L, achado, ok: Object.keys(L.porData).length > 0 });
-    } catch (er) { itens.push({ arq: files[i].name, erro: er.message }); }
+    } catch (er) { itens.push({ arq: files[i].name, erro: er.message, amigavel: !!er.amigavel }); if (!er.amigavel) console.warn(er); }
   }
   resumoLaudos(itens);
 }
 function resumoLaudos(itens) {
   const hs = st.config.hospitais || [];
   const linha = (it, i) => {
-    if (it.erro || !it.ok) return `<div class="lcard bad"><b>${esc(it.arq)}</b><small>${it.erro ? 'Não foi possível ler o PDF (' + esc(it.erro) + ').' : 'Nenhum exame reconhecido neste PDF.'}</small></div>`;
+    if (it.erro || !it.ok) return `<div class="lcard bad"><b>${esc(it.arq)}</b><small>${it.erro ? (it.amigavel ? esc(it.erro) : 'Não foi possível ler o arquivo (' + esc(it.erro) + '). Confira a internet e tente de novo.') : 'Nenhum exame reconhecido. Se for foto, tire outra mais nítida, de frente e com boa luz; ou lance os valores manualmente.'}</small></div>`;
     const P = it.L.paciente, n = Object.values(it.L.porData).reduce((t, o) => t + Object.keys(o).length, 0), nd = Object.keys(it.L.porData).length;
     const nome = it.achado ? it.achado.nome : P.nome;
     const ult = Object.keys(it.L.porData).sort().pop();
@@ -1346,7 +1373,7 @@ function resumoLaudos(itens) {
   };
   const validos = itens.filter(it => it.ok && !it.erro);
   openModal({
-    title: itens.length > 1 ? `${itens.length} laudos` : 'Laudo lido', largo: true,
+    title: itens.length > 1 ? `${itens.length} laudos` : validos.length ? 'Laudo lido' : 'Não foi possível usar o laudo', largo: true,
     body: itens.map(linha).join('') + (validos.length ? '<div class="muted tiny">Confira o nome e o hospital antes de cadastrar. Os valores podem ser revistos depois na aba Exames.</div>' : ''),
     foot: `<button class="btn ghost" data-close>Cancelar</button>${validos.length ? `<button class="btn" id="okl">${I.check}${validos.some(it => !it.achado) ? 'Cadastrar e salvar' : 'Salvar exames'}</button>` : ''}`,
     onMount: m => {

@@ -1,3 +1,4 @@
+import { conferePdf, erroDoArquivo, amigavel } from './pdferro.js';
 // Transcrição fiel de laudos (PDF digital, PDF escaneado ou foto do laudo).
 // - PDF com texto: copia o texto do próprio arquivo, linha por linha, na ordem da página.
 // - PDF escaneado ou foto: reconhecimento de texto (OCR em português, Tesseract.js), página por página.
@@ -41,9 +42,10 @@ function lib3() {
   });
 }
 async function abrirPdf(file) {
+  await conferePdf(file);
   const data = new Uint8Array(await file.arrayBuffer());
   try { const l = await lib6(); return await l.getDocument({ data: data.slice(), isEvalSupported: false }).promise; }
-  catch (e) { const l = await lib3(); return await l.getDocument({ data, isEvalSupported: false }).promise; }
+  catch (e) { const ea = erroDoArquivo(e); if (ea) throw ea; const l = await lib3(); return await l.getDocument({ data, isEvalSupported: false }).promise; }
 }
 
 // Reconstrói as linhas de uma página: itens na mesma altura viram uma linha, na ordem horizontal;
@@ -90,7 +92,7 @@ function carregaTesseract() {
   tesseractP = new Promise((ok, falha) => {
     const sc = document.createElement('script'); sc.src = TESSERACT; sc.async = true;
     sc.onload = () => window.Tesseract ? ok(window.Tesseract) : falha(new Error('OCR não carregou'));
-    sc.onerror = () => { tesseractP = null; falha(new Error('sem internet para carregar o reconhecimento de texto')); };
+    sc.onerror = () => { tesseractP = null; falha(amigavel('Sem internet para carregar o reconhecimento de texto (usado em fotos e PDFs escaneados). Conecte-se e tente de novo.', 'sem-internet')); };
     document.head.appendChild(sc);
   });
   return tesseractP;
@@ -157,8 +159,21 @@ export async function transcrever(file, onProg) {
 
 // ---------------- Campos úteis do laudo (sem alterar o texto) ----------------
 export function acharConclusao(texto) {
-  const m = String(texto).match(/(?:^|\n)\s*(?:conclus[ãa]o|impress[ãa]o(?:\s+diagn[óo]stica)?|opini[ãa]o|diagn[óo]stico)\s*:?[ \t]*\n?([\s\S]{8,1500}?)(?=\n\s*\n|\n\s*(?:dr\.?|dra\.?|m[ée]dic[oa]|crm|respons[áa]vel|assinad|laudo\s+liberado|exame\s+(?:assinado|liberado))|$)/i);
-  return m ? m[1].split('\n').map(l => l.trim()).filter(Boolean).join('\n') : '';
+  const m = String(texto).match(/(?:^|\n)\s*(?:conclus[ãa]o|impress[ãa]o(?:\s+diagn[óo]stica)?|opini[ãa]o|diagn[óo]stico)\s*:?[ \t]*\n?([\s\S]{8,1500}?)(?=\n\s*(?:dr\.?|dra\.?|m[ée]dic[oa]|crm|respons[áa]vel|assinad|laudo\s+liberado|exame\s+(?:assinado|liberado))|$)/i);
+  if (!m) return '';
+  // Parágrafos: o OCR de foto costuma pôr linha em branco entre as linhas; continua enquanto a frase não terminou
+  const pars = m[1].split(/\n\s*\n/).map(p => p.split('\n').map(l => l.trim()).filter(Boolean)).filter(p => p.length);
+  const out = [];
+  for (const p of pars) {
+    if (out.length) {
+      const ult = out[out.length - 1], ini = p[0];
+      const titulo = /^[A-ZÀ-Ú0-9 ,./()-]{6,}:?$/.test(ini) && !/[a-zà-ú]/.test(ini);
+      const continua = !/[.!?:]$/.test(ult) || /^[a-zà-ú]/.test(ini) || /^\d+[.)-]\s/.test(ini);
+      if (titulo || !continua) break;
+    }
+    out.push(...p);
+  }
+  return out.join('\n');
 }
 export function acharData(texto) {
   const t = String(texto);

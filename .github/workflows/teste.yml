@@ -10,7 +10,7 @@ on:
 jobs:
   estresse:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -19,9 +19,11 @@ jobs:
       - name: Instalar navegador de teste
         run: |
           pip install playwright==1.48.0
-          python -m playwright install --with-deps chromium
+          python -m playwright install --with-deps chromium webkit
       - name: Conferir sintaxe dos arquivos
         run: |
           for f in js/*.js; do node --check "$f" || exit 1; done
       - name: Teste de estresse (pacientes fictícios)
         run: python tests/estresse.py
+      - name: Página /teste em Chrome e Safari (inclui laudos de laboratório e de imagem, com reconhecimento de texto)
+        run: python tests/aparelho.py chromium webkit

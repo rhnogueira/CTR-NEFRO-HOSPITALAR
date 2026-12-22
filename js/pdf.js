@@ -1,3 +1,4 @@
+import { conferePdf, erroDoArquivo } from './pdferro.js';
 // Extrai o texto de um laudo em PDF (texto digital).
 // Compatível com o Safari do iPhone: o pdf.js novo usa "for await" em ReadableStream e
 // Promise.withResolvers, que o Safari não tem em todas as versões. Por isso:
@@ -71,8 +72,10 @@ async function extrair(lib, file) {
   return out.join('\n');
 }
 export async function lerPdf(file) {
+  await conferePdf(file);
   try { return await extrair(await lib6(), file); }
   catch (e) {
+    const ea = erroDoArquivo(e); if (ea) throw ea;
     console.warn('pdf.js principal falhou, tentando o legacy:', e);
     try { return await extrair(await lib3(), file); }
     catch (e2) { throw new Error(`${e2.message || e2}; detalhe: ${e.message || e}`); }
