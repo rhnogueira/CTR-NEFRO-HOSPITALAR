@@ -111,6 +111,7 @@ export function gerarEvolucao(p, data, assinatura) {
   const da = linhas(p.diagAtuais), dp = linhas(p.diagPrevios);
   if (da.length) L.push('# DIAGNÓSTICOS ATUAIS:', ...da.map(x => `- ${up(x)}`), '');
   if (dp.length) L.push('# DIAGNÓSTICOS PRÉVIOS / COMORBIDADES:', ...dp.map(x => `- ${up(x)}`), '');
+  const adm = linhas(p.historiaAdm); if (adm.length || p.admissao) L.push('# ADMISSÃO:', ...(p.admissao ? [`INTERNADO EM ${fmtD(p.admissao)}.`] : []), ...adm.map(x => up(x)), '');
   L.push('# DADOS NEFROLÓGICOS:');
   if (p.crBasal) L.push(`- CR BASAL: ${fmtN(p.crBasal)}${p.crBasalData ? ` (${fmtD(p.crBasalData)})` : ''}.`);
   if (p.inicioDC) L.push(`- DRC DIALÍTICA DESDE ${fmtD(p.inicioDC)}.`);
@@ -121,11 +122,24 @@ export function gerarEvolucao(p, data, assinatura) {
   } else L.push('- SEM DIÁLISE NESTA INTERNAÇÃO.');
   const ac = acessoAtivo(p); if (ac) L.push(`- ACESSO: ${up(ac.tipo)}${ac.sitio ? ` EM ${up(ac.sitio)}` : ''} (${fmtD(ac.data)}).`);
   L.push('');
-  L.push('# EXAMES E DADOS CLÍNICOS:');
-  const cr0 = primeiro(p, 'cr'); if (cr0) L.push(`CR DA ADMISSÃO: ${fmtN(cr0.v)} (${fmtD(cr0.d)}).`);
-  const ds = [...new Set([...datasExames(p), ...Object.keys(p.aval || {})])].filter(d => d <= data).sort().slice(-7);
-  for (const d of ds) { const t = linhaDia(p, d); if (t) L.push(`${fmtDm(d)}: ${t}.`); }
+  const aHoje = p.aval?.[data] || {};
+  const cr0 = primeiro(p, 'cr');
+  if (String(aHoje.lab || '').trim()) {
+    L.push('# LABORATÓRIO:');
+    if (cr0) L.push(`CR DA ADMISSÃO: ${fmtN(cr0.v)} (${fmtD(cr0.d)}).`);
+    L.push(...linhas(aHoje.lab).map(x => up(x)));
+    const cl = linhaDia({ exames: {}, aval: p.aval }, data); if (cl) L.push(`CLÍNICA ${fmtDm(data)}: ${cl}.`);
+  } else {
+    L.push('# EXAMES E DADOS CLÍNICOS:');
+    if (cr0) L.push(`CR DA ADMISSÃO: ${fmtN(cr0.v)} (${fmtD(cr0.d)}).`);
+    const ds = [...new Set([...datasExames(p), ...Object.keys(p.aval || {})])].filter(d => d <= data).sort().slice(-7);
+    for (const d of ds) { const t = linhaDia(p, d); if (t) L.push(`${fmtDm(d)}: ${t}.`); }
+  }
   L.push('');
+  if (String(aHoje.exInt || '').trim()) L.push('# EXAMES DE INTERESSE:', ...linhas(aHoje.exInt).map(x => `- ${up(x)}`), '');
+  const vistos = new Set();
+  const imgs = [...(p.imagens || [])].filter(r => (r.data || '') <= data).sort((a, b) => (b.data || '').localeCompare(a.data || '')).filter(r => { const k = r.tipo || ''; if (vistos.has(k)) return false; vistos.add(k); return true; });
+  if (imgs.length) L.push('# EXAMES DE IMAGEM:', ...imgs.map(r => `- ${up(r.tipo || 'EXAME DE IMAGEM')} (${fmtD(r.data)}): ${up(String(r.conclusao || r.laudo || '').replace(/\s+/g, ' ').trim().slice(0, 700))}`), '');
   L.push('# EVOLUÇÃO:');
   if (p.resumo) L.push(up(p.resumo));
   for (const d of Object.keys(p.aval || {}).filter(d => d <= data).sort().slice(-4)) {
@@ -136,11 +150,12 @@ export function gerarEvolucao(p, data, assinatura) {
     if (a.uremicos) fr.push(`SINTOMAS URÊMICOS ${up(a.uremicos)}`);
     if (a.evol?.length) fr.push(up(a.evol.join('. ')));
     if (a.frases?.length) fr.push(up(a.frases.join('. ')));
-    if (a.impressao) fr.push(up(a.impressao));
+    if (a.impressao && d !== data) fr.push(up(a.impressao));
     if (a.interc) fr.push(up(a.interc));
     if (fr.length) L.push(`${fmtDm(d)}: ${fr.join('. ').replace(/\.\./g, '.')}.`);
   }
   L.push('');
+  if (String(aHoje.impressao || '').trim()) L.push('# ANÁLISE:', ...linhas(aHoje.impressao).map(x => up(x)), '');
   L.push('# CONDUTA:');
   const a = p.aval?.[data];
   const cond = [...(a?.cond || []), ...String(a?.condExtra || '').split('\n').map(s => s.trim()).filter(Boolean)];

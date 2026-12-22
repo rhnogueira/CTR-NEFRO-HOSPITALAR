@@ -82,3 +82,8 @@ export const INTERCORR = ['Sem intercorrências', 'Hipotensão', 'Câimbras', 'C
 // ---------------- Acessos ----------------
 export const TIPOS_ACESSO = ['Cateter duplo lúmen (temporário)', 'Cateter de longa permanência (permcath)', 'FAV', 'PTFE'];
 export const SITIOS = ['Jugular interna D', 'Jugular interna E', 'Femoral D', 'Femoral E', 'Subclávia D', 'Subclávia E', 'MSD', 'MSE'];
+
+// Diagnósticos frequentes na nefrologia hospitalar (um toque acrescenta a linha)
+export const DX_ATUAIS = ['LRA KDIGO 1', 'LRA KDIGO 2', 'LRA KDIGO 3', 'LRA dialítica', 'LRA pré-renal', 'NTA', 'LRA sobre DRC', 'Sepse', 'Choque séptico', 'Hipercalemia', 'Hiponatremia', 'Hipernatremia', 'Acidose metabólica', 'Hipervolemia', 'Síndrome cardiorrenal', 'Síndrome hepatorrenal', 'Rabdomiólise', 'Nefrotoxicidade por contraste', 'Nefrotoxicidade medicamentosa', 'Uropatia obstrutiva', 'Glomerulopatia em investigação', 'Pós-operatório'];
+export const DX_PREVIOS = ['HAS', 'DM2', 'DM1', 'DRC estágio 3a', 'DRC estágio 3b', 'DRC estágio 4', 'DRC não dialítica', 'DRC dialítica', 'IC FER', 'IC FEP', 'DAC', 'AVC prévio', 'DPOC', 'Cirrose', 'Neoplasia', 'Transplante renal', 'Obesidade', 'Tabagismo'];
+export const TIPOS_IMAGEM = ['USG de rins e vias urinárias', 'USG de abdome total', 'Doppler de artérias renais', 'Doppler venoso', 'TC de abdome', 'TC de tórax', 'TC de crânio', 'RM', 'Radiografia de tórax', 'Ecocardiograma', 'Biópsia renal', 'Outro'];

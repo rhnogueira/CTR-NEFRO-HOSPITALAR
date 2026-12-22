@@ -654,9 +654,13 @@ function tHoje(c, p) {
   const existe = !!p.aval?.[data]?.salvo;
   c.innerHTML = `<div class="hoje">
    <div class="col-a">
-    <section class="card dxcard"><h3>Diagnósticos <small class="muted" id="dxst"></small></h3>
-      <div class="dxg"><div class="f"><label for="dxa">Atuais <small>(um por linha)</small></label><textarea id="dxa" rows="2" placeholder="Ex.: LRA KDIGO 3 por sepse de foco pulmonar">${esc(p.diagAtuais || '')}</textarea></div>
-      <div class="f"><label for="dxp">Prévios e comorbidades</label><textarea id="dxp" rows="2" placeholder="Ex.: HAS, DM2, DRC estágio 3b">${esc(p.diagPrevios || '')}</textarea></div></div></section>
+    <section class="card dxcard"><h3><span class="secn">01</span>Contexto do acompanhamento <small class="muted" id="dxst"></small></h3>
+      <div class="dxg"><div class="f"><label for="dxa">Diagnósticos atuais <small>(um por linha)</small></label><textarea id="dxa" rows="2" placeholder="Ex.: LRA KDIGO 3 por sepse de foco pulmonar">${esc(p.diagAtuais || '')}</textarea>
+        <div class="dxadd" data-alvo="dxa">${C.DX_ATUAIS.map(x => `<button type="button" class="dxc">+ ${esc(x)}</button>`).join('')}</div></div>
+      <div class="f"><label for="dxp">Diagnósticos prévios e comorbidades</label><textarea id="dxp" rows="2" placeholder="Ex.: HAS, DM2, DRC estágio 3b">${esc(p.diagPrevios || '')}</textarea>
+        <div class="dxadd" data-alvo="dxp">${C.DX_PREVIOS.map(x => `<button type="button" class="dxc">+ ${esc(x)}</button>`).join('')}</div></div></div>
+      <div class="f"><label for="dxadm">Admissão <small>(motivo da internação e história resumida)</small></label><textarea id="dxadm" rows="2" placeholder="Ex.: Admitido em 10/12 por pneumonia comunitária grave, evoluiu com oligúria">${esc(p.historiaAdm || '')}</textarea></div>
+      <div class="muted tiny">Ficam salvos no paciente e passam para as próximas evoluções. Toque em um diagnóstico para acrescentar; edite livremente no texto.</div></section>
     <section class="card"><h3>Exames <span><a class="linkbtn" href="#/p/${p.id}/exames">${I.grafico}Gráficos e tabela completa</a></span></h3>${tabelaCompacta(p)}</section>
     <section class="card"><h3>Situação clínica</h3>
       <div class="sit"><span class="cat ${categoriaAuto(p)}">${CAT_TXT[categoriaAuto(p)]}</span>${dAcomp ? `<span>D${dAcomp} de acompanhamento</span>` : ''}</div>
@@ -666,6 +670,7 @@ function tHoje(c, p) {
       <div class="muted small" id="regst">${existe ? `Registro existente - editando.${a.autor ? ' Último registro: ' + esc(a.autor) + (a.em ? ' ' + esc(a.em) : '') : ''}` : 'Nova avaliação. Salva automaticamente enquanto você preenche.'}</div>
     </section>
     <form id="fa" autocomplete="off">
+    <div class="secttl"><span class="secn">02</span>Avaliação do dia</div>
     <section class="card"><h3>Sinais vitais</h3><div class="g5">
       ${inp('pas', 'PAS', a.pas, { dec: true, ph: 'mmHg' })}${inp('pad', 'PAD', a.pad, { dec: true, ph: 'mmHg' })}
       <div class="f"><label>PAM</label><input id="pam" readonly value="${a.pas && a.pad ? Math.round((+a.pas + 2 * a.pad) / 3) : ''}" placeholder="auto"></div>
@@ -687,15 +692,21 @@ function tHoje(c, p) {
     <section class="card"><h3>Evolução clínica</h3>${chips('evol', C.EVOLUCAO, a.evol, { multi: true })}
       ${(a.frases || []).length ? chips('frases', a.frases, a.frases, { multi: true }) : ''}
       <button type="button" class="linkbtn" id="frase">${I.mais1}frase</button>
-      ${ta('impressao', 'Impressão clínica do nefrologista', a.impressao, { rows: 3 })}
       ${ta('interc', 'Intercorrências clínicas relevantes', a.interc, { rows: 2 })}</section>
+    <div class="secttl"><span class="secn">03</span>Exames e decisão</div>
+    <section class="card"><h3>Laboratório <button type="button" class="btn sm sec" id="selex">${I.grafico}Selecionar exames por data</button></h3>
+      ${ta('lab', 'Exames que entram na evolução', a.lab, { rows: 3, ph: 'Toque em "Selecionar exames por data" ou deixe vazio para entrar os últimos 7 dias automaticamente' })}
+      ${ta('exInt', 'Exames de interesse (culturas, sorologias, outros)', a.exInt, { rows: 2 })}</section>
+    <section class="card" id="imgcard"><h3>Exames de imagem <button type="button" class="btn sm sec" id="addimg">${I.mais1}Laudo</button></h3><div id="imglist"></div></section>
+    <section class="card"><h3>Análise</h3>
+      ${ta('impressao', 'Raciocínio do nefrologista (impressão clínica)', a.impressao, { rows: 4 })}</section>
     <section class="card"><h3>Conduta</h3>${chips('cond', C.CONDUTAS, a.cond, { multi: true })}
       ${ta('condExtra', 'Complemento da conduta (uma por linha)', a.condExtra, { rows: 3 })}
       ${(a.cond || []).some(x => /Programo HD/.test(x)) && !(p.prescricoes || []).some(x => x.data === data && x.status !== 'cancelada') ? `<div class="notice">Conduta com HD, mas sem prescrição para ${fmtDm(data)}. <a href="#/p/${p.id}/dialise">Prescrever</a></div>` : ''}</section>
     </form>
    </div>
    <aside class="col-b"><section class="card prev"><h3>Evolução <small>(prévia ao vivo)</small><button class="btn sm sec" id="copprev">${I.copiar}Copiar</button></h3>
-     <pre id="prev"></pre><div class="muted tiny">Prévia com os dados atuais. Para registrar a versão oficial, use "Evolução".</div>
+     <pre id="prev"></pre><div class="apont" id="apont"></div><div class="muted tiny">Prévia com os dados atuais. Para registrar a versão oficial, use "Evolução".</div>
      ${ant ? `<div class="muted tiny">Anterior (${fmtDm(ant.d)}): ${esc([ant.a.resp, ant.a.dva, (ant.a.diurese || []).join('/'), ant.a.bh != null ? 'BH ' + ant.a.bh : '', ant.a.edema].filter(Boolean).join(' / '))}</div>` : ''}</section></aside>
   </div>
   <div class="dock"><div class="dock-in">
@@ -709,10 +720,41 @@ function tHoje(c, p) {
   let timer = null;
   // Diagnósticos: salvam sozinhos enquanto digita, sem redesenhar a tela
   { let tdx = null; const ajusta = el => { el.style.height = 'auto'; el.style.height = Math.min(el.scrollHeight + 2, 320) + 'px'; };
-    [['#dxa', 'diagAtuais'], ['#dxp', 'diagPrevios']].forEach(([sel, campo]) => { const el = $(sel, c); ajusta(el);
+    [['#dxa', 'diagAtuais'], ['#dxp', 'diagPrevios'], ['#dxadm', 'historiaAdm']].forEach(([sel, campo]) => { const el = $(sel, c); ajusta(el);
       el.addEventListener('input', () => { ajusta(el); p[campo] = el.value; $('#dxst', c).textContent = 'salvando...'; clearTimeout(tdx);
-        tdx = setTimeout(() => { salvar(p, 'atualizou diagnósticos'); $('#dxst', c).textContent = 'salvo'; prev(); }, 700); }); }); }
-  const prev = () => { const tmp = { ...p, aval: { ...(p.aval || {}), [data]: a } }; $('#prev', c).textContent = gerarEvolucao(tmp, data, assinatura()); };
+        tdx = setTimeout(() => { salvar(p, 'atualizou diagnósticos'); $('#dxst', c).textContent = 'salvo'; prev(); }, 700); }); });
+    $$('.dxadd', c).forEach(box => box.addEventListener('click', e => {
+      const b = e.target.closest('.dxc'); if (!b) return;
+      const el = $('#' + box.dataset.alvo, c); const item = b.textContent.replace(/^\+\s*/, '');
+      const ls = el.value.split('\n').map(x => x.trim()).filter(Boolean);
+      if (ls.some(x => x.toLowerCase() === item.toLowerCase())) { toast('Já está na lista'); return; }
+      el.value = [...ls, item].join('\n'); el.dispatchEvent(new Event('input')); el.focus();
+      el.setSelectionRange(el.value.length, el.value.length);
+    })); }
+  const prev = () => {
+    const tmp = { ...p, aval: { ...(p.aval || {}), [data]: a } }; $('#prev', c).textContent = gerarEvolucao(tmp, data, assinatura());
+    const ap = [];
+    if (!(a.diurese || []).length && a.vol == null) ap.push('Diurese do dia não informada.');
+    if (a.bh == null || a.bh === '') ap.push('Balanço hídrico não informado.');
+    if (!a.peso && !p.pesoSeco) ap.push('Peso não informado.');
+    if (!String(p.diagAtuais || '').trim()) ap.push('Sem diagnósticos atuais.');
+    if (!datasExames(p).some(d => d >= somaDias(data, -2) && d <= data)) ap.push('Sem exames nos últimos 2 dias.');
+    if (!a.cond?.length && !String(a.condExtra || '').trim()) ap.push('Conduta não preenchida.');
+    $('#apont', c).innerHTML = ap.length ? `<b>Apontamentos - não copiar</b>${ap.map(x => `<div>${esc(x)}</div>`).join('')}<div class="muted">Campos vazios não são preenchidos por suposição.</div>` : '';
+  };
+  const listaImg = () => {
+    const L = [...(p.imagens || [])].sort((x, y) => (y.data || '').localeCompare(x.data || ''));
+    $('#imglist', c).innerHTML = L.length ? L.map(r => `<div class="imgi"><div><b>${esc(r.tipo || 'Exame de imagem')}</b> <span class="muted small">${fmtD(r.data)}</span><div class="small">${esc(resumoLaudo(r, 220))}</div></div><div class="imgb"><button type="button" class="linkbtn" data-ei="${r.id}">Editar</button><button type="button" class="linkbtn red" data-xi="${r.id}">Excluir</button></div></div>`).join('')
+      : '<div class="muted small">Nenhum laudo. Toque em "+ Laudo" para enviar o PDF ou a foto do laudo (transcrição integral) ou digitar. O mais recente de cada tipo entra na evolução.</div>';
+  };
+  listaImg();
+  $('#addimg', c).onclick = () => { gravar(); formImagem(p, null, () => { listaImg(); prev(); }); };
+  $('#imglist', c).addEventListener('click', async e => {
+    const ed = e.target.closest('[data-ei]'), xx = e.target.closest('[data-xi]');
+    if (ed) { gravar(); formImagem(p, (p.imagens || []).find(r => r.id === ed.dataset.ei), () => { listaImg(); prev(); }); }
+    if (xx && await confirmar('Excluir este laudo de imagem?')) { gravar(); p.imagens = (p.imagens || []).filter(r => r.id !== xx.dataset.xi); salvar(p, 'excluiu laudo de imagem'); listaImg(); prev(); }
+  });
+  $('#selex', c).onclick = () => { gravar(); selecionarExames(p, data, txt => { form.lab.value = txt; a.lab = txt; gravar(); prev(); }); };
   const gravar = (silencioso = true) => {
     clearTimeout(timer);
     a.salvo = true; a.autor = autor(); a.em = agoraTxt();
@@ -750,6 +792,81 @@ function tHoje(c, p) {
   const ba = $('#bant', c); if (ba) ba.onclick = () => { gravar(); const { ant: a1 } = vizinhos(); if (a1) location.hash = `#/p/${a1.id}/hoje`; };
   $('#bprox', c).onclick = () => { gravar(); const { prox } = vizinhos(); if (prox) location.hash = `#/p/${prox.id}/hoje`; else { toast('Último paciente da lista'); location.hash = '#/'; } };
   atualizaDkg(); prev();
+}
+
+// ---------------- Seleção de exames por data (vai para o Laboratório da evolução) ----------------
+function selecionarExames(p, data, aoCopiar) {
+  const ds = datasExames(p).filter(d => d <= data).reverse();
+  if (!ds.length) { toast('Sem exames lançados até esta data'); return; }
+  const marcadas = new Set(ds.slice(0, 1));
+  openModal({
+    title: 'Selecionar exames por data',
+    body: `<div class="muted small" style="margin-bottom:8px">Marque as datas que entram no Laboratório da evolução.</div>
+      <div class="selds">${ds.map(d => `<label class="chk"><input type="checkbox" value="${d}" ${marcadas.has(d) ? 'checked' : ''}><span>${fmtD(d)}</span></label>`).join('')}</div>
+      <pre class="selprev" id="selprev"></pre>`,
+    foot: `<button class="btn ghost" data-close>Fechar</button><button class="btn" id="selok">Copiar para a evolução</button>`,
+    onMount: m => {
+      const texto = () => [...m.querySelectorAll('.selds input:checked')].map(i => i.value).sort().reverse().map(d => { const t = linhaExames(p, d); return t ? `${fmtD(d)}: ${t}` : ''; }).filter(Boolean).join('\n');
+      const atu = () => { m.querySelector('#selprev').textContent = texto() || 'Nenhuma data marcada.'; };
+      m.querySelector('.selds').addEventListener('change', atu); atu();
+      m.querySelector('#selok').onclick = () => { aoCopiar(texto()); closeModal(); toast('Exames copiados para a evolução'); };
+    },
+  });
+}
+function linhaExames(p, d) {
+  const e = p.exames?.[d] || {}; const out = [];
+  for (const k of C.LINHA_EVOL) if (e[k] != null && e[k] !== '') out.push(`${C.exameByKey[k].s}: ${fmtN(e[k])}`);
+  for (const x of C.EXAMES) if (!C.LINHA_EVOL.includes(x.k) && e[x.k] != null && e[x.k] !== '') out.push(`${x.s}: ${fmtN(e[x.k])}`);
+  return out.join(' / ');
+}
+
+// ---------------- Laudos de exames de imagem (PDF, foto ou texto) ----------------
+const resumoLaudo = (r, max = 320) => { const t = (r.conclusao || r.laudo || '').replace(/\s+/g, ' ').trim(); return t.length > max ? t.slice(0, max - 3).replace(/\s\S*$/, '') + '...' : t; };
+function formImagem(p, r, depois) {
+  if (!podeEditar()) { toast('Seu perfil é somente leitura'); return; }
+  r = r || { data: hojeISO(), tipo: 'USG de rins e vias urinárias' };
+  openModal({
+    title: r.id ? 'Editar laudo de imagem' : 'Laudo de exame de imagem', largo: true,
+    body: `<form id="imf" class="g2">
+      <div class="f full"><label>Exame</label><input name="tipo" list="tiposimg" value="${esc(r.tipo || '')}" required><datalist id="tiposimg">${C.TIPOS_IMAGEM.map(t => `<option value="${esc(t)}">`).join('')}</datalist></div>
+      ${inp('data', 'Data do exame', r.data, { type: 'date' })}
+      <div class="f"><label>&nbsp;</label><button type="button" class="btn sec" id="impdf">${I.doc}Enviar PDF ou foto do laudo</button></div>
+      <div class="f full"><label>Laudo (texto integral)</label><textarea name="laudo" rows="9" placeholder="Cole ou digite o laudo">${esc(r.laudo || '')}</textarea></div>
+      <div class="f full"><label>Conclusão / impressão diagnóstica</label><textarea name="conclusao" rows="3" placeholder="É o que entra na evolução. Se ficar vazio, entra o começo do laudo.">${esc(r.conclusao || '')}</textarea></div>
+    </form><div class="muted small" id="imst"></div>`,
+    foot: `<button class="btn ghost" data-close>Cancelar</button><button class="btn" id="imsalva">${I.salvar}Salvar</button>`,
+    onMount: m => {
+      const f = m.querySelector('#imf'); const msg = t => { m.querySelector('#imst').textContent = t; };
+      m.querySelector('#impdf').onclick = () => {
+        const fi = document.createElement('input'); fi.type = 'file'; fi.accept = 'application/pdf,.pdf,image/*'; fi.style.display = 'none'; document.body.appendChild(fi);
+        fi.onchange = async () => {
+          const file = fi.files[0]; fi.remove(); if (!file) return;
+          const bt = m.querySelector('#impdf'); bt.disabled = true;
+          try {
+            const T = await import('./transcricao.js');
+            const r0 = await T.transcrever(file, msg);
+            if (!r0.texto.trim()) { msg('Não foi encontrado texto no arquivo. Digite ou cole o laudo.'); return; }
+            f.laudo.value = r0.texto;
+            const conc = T.acharConclusao(r0.texto); if (conc && !f.conclusao.value) f.conclusao.value = conc;
+            const dt = T.acharData(r0.texto); if (dt && !r.id) f.data.value = dt;
+            const tp = T.acharTipo(r0.texto); if (tp && !r.id) f.tipo.value = tp;
+            f.laudo.rows = Math.min(20, Math.max(9, r0.texto.split('\n').length));
+            msg(r0.metodo === 'ocr' ? `Laudo transcrito por reconhecimento de texto (${r0.paginas} pág.). Confira com o original: nomes e números podem ter erros de leitura.` : `Laudo transcrito do próprio PDF (${r0.paginas} pág.), texto integral. Confira tipo, data e conclusão antes de salvar.`);
+          } catch (e) { msg(`Não foi possível transcrever: ${e.message || e}. Copie e cole o texto do laudo.`); }
+          finally { bt.disabled = false; }
+        };
+        fi.click();
+      };
+      m.querySelector('#imsalva').onclick = () => {
+        const d = lerForm(f);
+        if (!d.laudo && !d.conclusao) { toast('Escreva o laudo ou a conclusão'); return; }
+        const reg0 = { id: r.id || ('img' + Date.now().toString(36)), tipo: d.tipo || 'Exame de imagem', data: d.data || hojeISO(), laudo: d.laudo.replace(/[–—]/g, '-'), conclusao: d.conclusao.replace(/[–—]/g, '-'), autor: autor(), em: agoraTxt() };
+        p.imagens = [...(p.imagens || []).filter(x => x.id !== reg0.id), reg0];
+        salvar(p, r.id ? 'editou laudo de imagem' : 'registrou laudo de imagem');
+        closeModal(); toast('Laudo salvo'); depois && depois();
+      };
+    },
+  });
 }
 
 // ---------------- Aba CADASTRO ----------------
@@ -853,6 +970,7 @@ function tExames(c, p) {
       return `<tr><th title="${esc(x.n)}">${x.s}<small>${esc(x.u || '')}</small></th><td class="ref">${k === 'cr' && p.crBasal ? `basal ${fmtN(p.crBasal)}` : refTxt(x)}</td>${ds.map(d => { const v = p.exames[d][k]; return `<td class="ed ${statusEx(k, v)}${col(d)}" data-d="${d}" data-k="${k}">${v == null || v === '' ? '' : fmtN(v)}</td>`; }).join('')}</tr>`; }).join(''); }).join('');
   const outros = C.EXAMES.filter(x => tem(x.k) && !GRUPOS_EX.some(g => g[1].includes(x.k)));
   c.innerHTML = `<div class="stack">
+    <section class="card"><h3>Exames de imagem <button type="button" class="btn sm sec" id="addimg2">${I.mais1}Laudo</button></h3>${(p.imagens || []).length ? [...p.imagens].sort((x, y) => (y.data || '').localeCompare(x.data || '')).map(r => `<details class="imgd"><summary><b>${esc(r.tipo || 'Exame de imagem')}</b> <span class="muted small">${fmtD(r.data)}</span><div class="small">${esc(resumoLaudo(r, 200))}</div></summary><pre class="laudo">${esc(r.laudo || '')}</pre><button type="button" class="linkbtn" data-ei2="${r.id}">Editar</button></details>`).join('') : '<div class="muted small">Nenhum laudo de imagem. Envie o PDF ou a foto do laudo para transcrever.</div>'}</section>
     ${ds0.length ? ultimosResultados(p) : ''}
     ${ds0.length ? `<section class="card"><h3>Gráfico - ${esc(e.n)}</h3><div class="chips trend">${C.EXAMES.filter(x => serie(p, x.k).length).map(x => `<button class="ch ${x.k === e.k ? 'on' : ''}" data-t="${x.k}">${esc(x.s)}</button>`).join('')}</div>
       <div id="graf">${grafico(serie(p, e.k), e)}</div><div class="muted tiny" id="grafl">${esc(e.n)} ${e.u ? '(' + esc(e.u) + ')' : ''}${refTxt(e) ? ' - referência ' + refTxt(e) : ''}</div></section>` : ''}
@@ -870,6 +988,8 @@ function tExames(c, p) {
   </div>`;
   { const sc = $('#texs', c); if (sc && !recente) sc.scrollLeft = sc.scrollWidth; }
   $$('[data-ord]', c).forEach(b => b.onclick = () => { st.exOrdem = b.dataset.ord; render(); });
+  $('#addimg2', c).onclick = () => formImagem(p, null, () => render());
+  $$('[data-ei2]', c).forEach(b => b.onclick = () => formImagem(p, (p.imagens || []).find(r => r.id === b.dataset.ei2), () => render()));
   const carregaDia = d => { const r = p.exames?.[d] || {}; $$('.lanc .gex input', c).forEach(i => i.value = r[i.name] != null ? fmtN(r[i.name], 4) : ''); };
   $('#dex', c).onchange = e2 => carregaDia(e2.target.value); carregaDia(hojeISO());
   $('#salvex', c).onclick = () => {
