@@ -28,7 +28,9 @@ def liga(pg, onde):
 
 async def largura(pg, onde):
     ov = await pg.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
-    if ov > 1: F['largura'].append([onde, ov])
+    if ov > 1:
+        quem = await pg.evaluate("""(()=>{const W=document.documentElement.clientWidth;const o=[];document.querySelectorAll('body *').forEach(e=>{const r=e.getBoundingClientRect();if(r.right>W+1&&r.width>0){let a=e,c=false;while(a=a.parentElement){if(/(auto|scroll|hidden|clip)/.test(getComputedStyle(a).overflowX)){c=true;break}}if(!c)o.push(e.tagName.toLowerCase()+(e.id?'#'+e.id:'')+(e.classList.length?'.'+[...e.classList].join('.'):'')+' '+Math.round(r.right)+'px')}});return o.slice(-3)})()""")
+        F['largura'].append([onde, ov, quem])
 
 async def fecha(pg):
     for _ in range(6):
