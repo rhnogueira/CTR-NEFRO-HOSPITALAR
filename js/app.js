@@ -430,6 +430,19 @@ function vLista(v) {
   const qi = $('#q'); qi.oninput = () => { st.busca = qi.value; const L = ordenados(base.filter(f).filter(p => { const s = semAcento(st.busca); return !s || semAcento(`${p.nome} ${p.leito} ${p.setor}`).includes(s); })); $('#lst').innerHTML = listaHTML(L); };
   const lp = $('#limpar'); if (lp) lp.onclick = () => { st.filtro = 'todos'; st.busca = ''; render(); };
   $('#novo').onclick = () => novoPaciente();
+  avisoBackup(v);
+}
+// Cópia de segurança semanal: lembra o administrador e gera o arquivo com um toque
+function avisoBackup(v) {
+  if (S.getMode() !== 'firebase' || !ehAdmin()) return;
+  let ult = 0; try { ult = +localStorage.getItem('nefrohosp_backup_em') || 0; } catch (e) {}
+  const dias = ult ? Math.floor((Date.now() - ult) / 864e5) : null;
+  if (dias != null && dias < 7) return;
+  const pg = $('.pg', v) || v; const el = document.createElement('div'); el.className = 'notice aviso-bkp';
+  el.innerHTML = `<b>Cópia de segurança</b> ${dias == null ? 'ainda não foi feita neste aparelho' : `feita há ${dias} dias`}. Guarde uma por semana em local seguro (computador ou pendrive da clínica).<div class="btnrow" style="margin-top:8px"><button class="btn sm" id="bkpja">Baixar agora</button><button class="btn sm ghost" id="bkpdepois">Lembrar amanhã</button></div>`;
+  pg.insertBefore(el, pg.children[1] || null);
+  $('#bkpja', el).onclick = () => { exportar('json'); el.remove(); };
+  $('#bkpdepois', el).onclick = () => { try { localStorage.setItem('nefrohosp_backup_em', String(Date.now() - 6 * 864e5)); } catch (e) {} el.remove(); };
 }
 function listaHTML(lista) {
   if (!lista.length) return `<div class="vazio">Nenhum paciente neste filtro.</div>`;
@@ -1563,6 +1576,7 @@ function formMembro(x) {
 }
 function exportar(tipo) {
   const ps = st.pacientes; const hn = id => (st.config.hospitais || []).find(h => h.id === id)?.sigla || id || '';
+  if (tipo === 'json') { try { localStorage.setItem('nefrohosp_backup_em', String(Date.now())); } catch (e) {} }
   if (tipo === 'json') E.baixar(`backup-nefrologia-hospitalar-${hojeISO()}.json`, JSON.stringify({ app: 'nefrologia-hospitalar', geradoEm: new Date().toISOString(), por: emailAtual(), config: st.config, pacientes: ps }, null, 1));
   if (tipo === 'pac') E.baixar(`pacientes-${hojeISO()}.csv`, E.csv([['Nome', 'Hospital', 'Setor', 'Leito', 'Idade', 'Sexo', 'Status', 'Categoria', 'Diagnósticos', 'Primeira avaliação', 'Evoluções', 'Sessões de diálise', 'Atualizado em'],
     ...ps.map(p => [p.nome, hn(p.hosp), p.setor, p.leito, p.idade, p.sexo, p.status, p.categoria, p.diagAtuais, p.aval1, (p.evolucoes || []).length, (p.sessoes || []).length, p.atualizadoEm])]), 'text/csv');

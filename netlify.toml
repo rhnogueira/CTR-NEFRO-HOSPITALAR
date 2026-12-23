@@ -29,3 +29,21 @@
   [headers.values]
     Cache-Control = "no-cache"
     Service-Worker-Allowed = "/"
+
+# Política de segurança da tela do sistema: só carrega código do próprio site, do Firebase e das reservas conhecidas.
+# ('unsafe-eval' fica por compatibilidade com o reconhecimento de texto em iPhones com iOS anterior ao 16.)
+[[headers]]
+  for = "/"
+  [headers.values]
+    Content-Security-Policy = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'unsafe-eval' https://www.gstatic.com https://cdn.jsdelivr.net https://js.sentry-cdn.com https://browser.sentry-cdn.com; worker-src 'self' blob:; connect-src 'self' data: blob: https://*.googleapis.com https://www.gstatic.com https://cdn.jsdelivr.net https://*.sentry.io; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; media-src 'self' blob:; frame-src 'self' https://*.firebaseapp.com; frame-ancestors 'self'; object-src 'none'; base-uri 'self'; form-action 'self'"
+    Strict-Transport-Security = "max-age=31536000"
+    Permissions-Policy = "camera=(self), microphone=(self), geolocation=()"
+
+# Política de segurança da tela do sistema: só carrega código do próprio site, do Firebase e das reservas conhecidas.
+# ('unsafe-eval' fica por compatibilidade com o reconhecimento de texto em iPhones com iOS anterior ao 16.)
+[[headers]]
+  for = "/index.html"
+  [headers.values]
+    Content-Security-Policy = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'unsafe-eval' https://www.gstatic.com https://cdn.jsdelivr.net https://js.sentry-cdn.com https://browser.sentry-cdn.com; worker-src 'self' blob:; connect-src 'self' data: blob: https://*.googleapis.com https://www.gstatic.com https://cdn.jsdelivr.net https://*.sentry.io; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; media-src 'self' blob:; frame-src 'self' https://*.firebaseapp.com; frame-ancestors 'self'; object-src 'none'; base-uri 'self'; form-action 'self'"
+    Strict-Transport-Security = "max-age=31536000"
+    Permissions-Policy = "camera=(self), microphone=(self), geolocation=()"
