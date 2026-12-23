@@ -7,9 +7,14 @@ import { conferePdf, erroDoArquivo, amigavel } from './pdferro.js';
 // Arquivo compartilhado entre o ctr-nefro e o Nefrologia Hospitalar: mantenha os dois iguais.
 const PDFJS = new URL('../vendor/pdfjs/pdf.min.mjs', import.meta.url).href;
 const PDFJS_WORKER = new URL('../vendor/pdfjs/pdf.worker.min.mjs', import.meta.url).href;
-const PDFJS3 = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/legacy/build/pdf.min.js';
-const PDFJS3_WORKER = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/legacy/build/pdf.worker.min.js';
+const PDFJS3 = new URL('../vendor/pdfjs3/pdf.min.js', import.meta.url).href; // leitor alternativo (iPhones antigos), no próprio site
+const PDFJS3_WORKER = new URL('../vendor/pdfjs3/pdf.worker.min.js', import.meta.url).href;
+// Reconhecimento de texto hospedado no próprio site (mais rápido e sem depender de servidor externo);
+// se os arquivos locais falharem, usa o servidor público como reserva.
+const OCR_DIR = new URL('../vendor/ocr/', import.meta.url).href;
+const TESSERACT_LOCAL = OCR_DIR + 'tesseract.min.js';
 const TESSERACT = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
+let ocrLocal = false;
 
 const POLY = `
 if (typeof ReadableStream !== 'undefined' && !ReadableStream.prototype[Symbol.asyncIterator]) {
@@ -89,18 +94,22 @@ let tesseractP = null;
 function carregaTesseract() {
   if (window.Tesseract) return Promise.resolve(window.Tesseract);
   if (tesseractP) return tesseractP;
-  tesseractP = new Promise((ok, falha) => {
-    const sc = document.createElement('script'); sc.src = TESSERACT; sc.async = true;
+  const tenta = src => new Promise((ok, falha) => {
+    const sc = document.createElement('script'); sc.src = src; sc.async = true;
     sc.onload = () => window.Tesseract ? ok(window.Tesseract) : falha(new Error('OCR não carregou'));
-    sc.onerror = () => { tesseractP = null; falha(amigavel('Sem internet para carregar o reconhecimento de texto (usado em fotos e PDFs escaneados). Conecte-se e tente de novo.', 'sem-internet')); };
+    sc.onerror = () => { sc.remove(); falha(new Error('falhou ' + src)); };
     document.head.appendChild(sc);
   });
+  tesseractP = tenta(TESSERACT_LOCAL).then(T => { ocrLocal = true; return T; })
+    .catch(() => tenta(TESSERACT))
+    .catch(() => { tesseractP = null; throw amigavel('Sem internet para carregar o reconhecimento de texto (usado em fotos e PDFs escaneados). Conecte-se e tente de novo.', 'sem-internet'); });
   return tesseractP;
 }
 async function ocrImagens(imagens, onProg) {
   const T = await carregaTesseract();
   onProg && onProg('Preparando o reconhecimento de texto (primeira vez pode levar alguns segundos)...');
-  const worker = await T.createWorker('por', 1, { logger: m => { if (m.status === 'recognizing text' && onProg) onProg(`Reconhecendo texto... ${Math.round((m.progress || 0) * 100)}%`); } });
+  const locais = ocrLocal ? { workerPath: OCR_DIR + 'worker.min.js', corePath: OCR_DIR, langPath: OCR_DIR + 'lang', gzip: true } : {};
+  const worker = await T.createWorker('por', 1, { ...locais, logger: m => { if (m.status === 'recognizing text' && onProg) onProg(`Reconhecendo texto... ${Math.round((m.progress || 0) * 100)}%`); } });
   try {
     const out = [];
     for (let i = 0; i < imagens.length; i++) {

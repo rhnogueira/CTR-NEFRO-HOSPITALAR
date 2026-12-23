@@ -6,8 +6,8 @@ import { conferePdf, erroDoArquivo } from './pdferro.js';
 //  2) se ainda assim falhar, usamos o pdf.js 3 "legacy" (feito para navegadores antigos).
 const PDFJS = new URL('../vendor/pdfjs/pdf.min.mjs', import.meta.url).href;
 const PDFJS_WORKER = new URL('../vendor/pdfjs/pdf.worker.min.mjs', import.meta.url).href;
-const PDFJS3 = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/legacy/build/pdf.min.js';
-const PDFJS3_WORKER = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/legacy/build/pdf.worker.min.js';
+const PDFJS3 = new URL('../vendor/pdfjs3/pdf.min.js', import.meta.url).href; // leitor alternativo (iPhones antigos), no próprio site
+const PDFJS3_WORKER = new URL('../vendor/pdfjs3/pdf.worker.min.js', import.meta.url).href;
 
 const POLY = `
 if (typeof ReadableStream !== 'undefined' && !ReadableStream.prototype[Symbol.asyncIterator]) {

@@ -1,3 +1,8 @@
+/* Fontes hospedadas no próprio site (sem enviar dados de acesso ao Google) */
+@font-face { font-family: 'Manrope'; font-style: normal; font-weight: 200 800; font-display: swap; src: url(../vendor/fontes/manrope-latin-wght-normal.woff2) format('woff2'); }
+@font-face { font-family: 'Cormorant Garamond'; font-style: normal; font-weight: 500; font-display: swap; src: url(../vendor/fontes/cormorant-garamond-latin-500-normal.woff2) format('woff2'); }
+@font-face { font-family: 'Cormorant Garamond'; font-style: normal; font-weight: 600; font-display: swap; src: url(../vendor/fontes/cormorant-garamond-latin-600-normal.woff2) format('woff2'); }
+@font-face { font-family: 'Cormorant Garamond'; font-style: normal; font-weight: 700; font-display: swap; src: url(../vendor/fontes/cormorant-garamond-latin-700-normal.woff2) format('woff2'); }
 /* =====================================================================
    Nefrologia Hospitalar - identidade CTR (mesma do ctr-nefro), mobile first
    ===================================================================== */
