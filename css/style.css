@@ -476,3 +476,7 @@ input[type="date"], input[type="time"] { overflow: hidden; }
 /* Sorologias (aba Cadastro): em tela estreita, tipo, data e botões um embaixo do outro */
 .sor-add > * { min-width: 0; } .sor-add select, .sor-add input { width: 100%; }
 @media (max-width: 400px) { .sor-add { grid-template-columns: minmax(0, 1fr); } .sor-add .row { grid-column: auto; } .sor-add .row .btn { flex: 1; } }
+/* Formulários (.fg): colunas que encolhem; em tela muito estreita, uma coluna */
+.fg { grid-template-columns: repeat(2, minmax(0, 1fr)); } .fg > * { min-width: 0; }
+.fg input, .fg select, .fg textarea { width: 100%; max-width: 100%; min-width: 0; }
+@media (max-width: 360px) { .fg { grid-template-columns: minmax(0, 1fr); } }
