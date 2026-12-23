@@ -150,6 +150,11 @@ const T = {
     if (ov > 1) {
       const Wd = de.clientWidth; let quem = '';
       for (const e of D.querySelectorAll('body *')) { const r = e.getBoundingClientRect(); if (r.right > Wd + 1 && r.width > 0) { let a = e, c = false; while ((a = a.parentElement)) { if (/(auto|scroll|hidden|clip)/.test(W.getComputedStyle(a).overflowX)) { c = true; break; } } if (!c) quem = e.tagName.toLowerCase() + (e.id ? '#' + e.id : '') + (e.className && typeof e.className === 'string' ? '.' + e.className.trim().split(/\s+/).join('.') : ''); } }
+      if (!quem) { // sem culpado claro: os elementos que vão mais longe à direita
+        const nm = e => e.tagName.toLowerCase() + (e.id ? '#' + e.id : '') + (e.className && typeof e.className === 'string' ? '.' + e.className.trim().split(/\s+/).slice(0, 2).join('.') : '');
+        quem = [...D.querySelectorAll('body *')].map(e => [e.getBoundingClientRect().right, e]).filter(x => x[0] > Wd + 1).sort((a, b) => b[0] - a[0]).slice(0, 3).map(x => nm(x[1]) + ' ' + Math.round(x[0]) + 'px').join(', ');
+        if (!quem) quem = 'nenhum elemento visível passa da borda; scrollWidth ' + de.scrollWidth + ' / body ' + D.body.scrollWidth;
+      }
       F.largura.push(`${onde}: ${ov}px a mais${quem ? ' (' + quem + ')' : ''}`);
     }
   },
