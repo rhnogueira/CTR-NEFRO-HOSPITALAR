@@ -1186,8 +1186,8 @@ function tEvolucoes(c, p) {
   const rasc = p.rascunho?.data === data ? p.rascunho.texto : gerarEvolucao(p, data, assinatura());
   c.innerHTML = `<div class="stack"><section class="card"><h3>Evolução médica <input type="date" id="dev" value="${data}"></h3>
     <textarea id="tev" class="mono-ta" rows="18" readonly>${esc(rasc)}</textarea>
-    <div class="btnrow wrapf"><button class="btn ghost" id="gerar">${I.repetir}Gerar evolução</button><button class="btn ghost" id="editar">${I.lapis}Editar texto</button>
-      <button class="btn verde" id="copev">${I.copiar}Copiar evolução</button><button class="btn" id="confev">${I.check}Confirmar registro</button></div>
+    <div class="btnrow wrapf"><button class="btn ghost" id="gerar">${I.repetir}Gerar<span class="lg"> evolução</span></button><button class="btn ghost" id="editar">${I.lapis}Editar<span class="lg"> texto</span></button>
+      <button class="btn verde" id="copev">${I.copiar}Copiar<span class="lg"> evolução</span></button><button class="btn" id="confev">${I.check}Confirmar<span class="lg"> registro</span></button></div>
     <div class="muted tiny">A edição do texto não altera os dados estruturados. Para corrigir dados, ajuste a avaliação, os exames ou o cadastro e gere novamente.</div></section>
     <section class="card"><h3>Evoluções confirmadas</h3>${conf.length ? conf.map((e, i) => `<details ${i === 0 ? '' : ''}><summary>${I.doc}<b>${fmtD(e.data)}</b> · versão ${e.versao} · ${esc(e.autor)} · ${esc(e.emTxt || '')}</summary><pre>${esc(e.texto)}</pre><button class="btn sm sec" data-cpe="${i}">${I.copiar}Copiar</button></details>`).join('') : '<div class="muted small">Nenhuma evolução confirmada.</div>'}</section></div>`;
   const t = $('#tev', c);
