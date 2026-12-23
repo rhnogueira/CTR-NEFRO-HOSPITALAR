@@ -473,3 +473,6 @@ input[type="date"]::-webkit-date-and-time-value, input[type="time"]::-webkit-dat
 /* O conteúdo interno do campo de data do Safari pode passar da caixa e alargar a página */
 input[type="date"], input[type="time"] { overflow: hidden; }
 @media (max-width: 480px) { .g2:not(.keep) { grid-template-columns: minmax(0, 1fr); } .g2 > .full { grid-column: auto; } }
+/* Sorologias (aba Cadastro): em tela estreita, tipo, data e botões um embaixo do outro */
+.sor-add > * { min-width: 0; } .sor-add select, .sor-add input { width: 100%; }
+@media (max-width: 400px) { .sor-add { grid-template-columns: minmax(0, 1fr); } .sor-add .row { grid-column: auto; } .sor-add .row .btn { flex: 1; } }
