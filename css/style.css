@@ -464,3 +464,9 @@ pre.laudo, pre.selprev { white-space: pre-wrap; font: .8rem/1.45 var(--sans); ba
 #view table, #view .tex, #view .chips, #view .cont { overflow-wrap: normal; }
 .resumo-ag { min-width: 0; } .resumo-ag > * { min-width: 0; }
 #view .pg > *, #view .pg .card > * { min-width: 0; } #view .btnrow { flex-wrap: wrap; } #view .btnrow > .btn { min-width: 0; white-space: normal; }
+
+/* Safari (iPhone): campos de data e listas com nomes longos não podem alargar a página */
+.g2, .g3 { grid-template-columns: repeat(2, minmax(0, 1fr)); } .g2 > *, .g3 > *, .f { min-width: 0; }
+.f input, .f select, .f textarea, select, input[type="date"], input[type="time"] { max-width: 100%; min-width: 0; }
+.f select, .f input[type="date"], .f input[type="time"] { width: 100%; }
+input[type="date"]::-webkit-date-and-time-value, input[type="time"]::-webkit-date-and-time-value { text-align: left; }
