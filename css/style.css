@@ -512,3 +512,13 @@ textarea.com-mic { padding-right: 46px; }
 /* Barra inferior da aba Hoje: 4 botões sem quebrar o texto no celular */
 .dock-in { gap: 6px; } .dock-in .btn { white-space: nowrap; min-width: 0; }
 @media (max-width: 420px) { .dock-in .btn { padding-left: 10px; padding-right: 10px; font-size: .86rem; } .dock-in .btn svg { margin-right: 4px; } }
+
+/* Relatório mensal e painel de uso */
+.reltab td { text-align: center; font-variant-numeric: tabular-nums; font-weight: 600; }
+.reltab tr.sub th { padding-left: 22px; font-weight: 500; color: var(--tx-2); }
+.kpis-uso { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
+@media (min-width: 640px) { .kpis-uso { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.kpi-u { background: var(--solid); border: 1px solid var(--line); border-radius: 14px; padding: 12px; } .kpi-u b { display: block; font-size: 1.5rem; font-variant-numeric: tabular-nums; } .kpi-u small { color: var(--tx-2); }
+@media print { .side, .bnav, .topo, .hdr, #relmes, #relcsv, #relimp, .pnav, .faixa-rede { display: none !important; } .pg { max-width: none !important; } .card.rel { box-shadow: none; border: 0; } body { background: #fff; } }
+.rel-acoes { gap: 8px; flex-wrap: wrap; justify-content: flex-end; } .rel-acoes .btn { white-space: nowrap; } .rel-acoes select { width: auto; min-width: 180px; }
+.reltab thead th:first-child, .reltab tbody th { text-align: left; }

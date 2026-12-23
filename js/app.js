@@ -345,7 +345,7 @@ function route() {
   if ((m = h.match(/^#\/p\/([^/]+)(?:\/(\w+))?/))) {
     if (st.pid !== m[1]) { st.dataAval = hojeISO(); }
     st.view = 'ficha'; st.pid = m[1]; st.tab = m[2] || 'hoje';
-  } else if ((m = h.match(/^#\/(agenda|passagem|importar|antigos|mais|calc)(?:\/(\w+))?/))) { st.view = m[1]; st.sub = m[2]; st.pid = null; }
+  } else if ((m = h.match(/^#\/(agenda|passagem|importar|antigos|mais|calc|relatorio|uso)(?:\/(\w+))?/))) { st.view = m[1]; st.sub = m[2]; st.pid = null; }
   else { st.view = 'lista'; st.pid = null; }
   render(true);
 }
@@ -373,7 +373,7 @@ function render(novaTela) {
   const sel = $('#selhosp'); if (sel && sel.value !== st.hosp) sel.value = st.hosp;
   $$('.hseg button').forEach(b => b.classList.toggle('on', b.dataset.h === st.hosp));
   syncDot();
-  const fn = { lista: vLista, ficha: vFicha, agenda: vAgenda, passagem: vPassagem, importar: vImportar, antigos: vAntigos, mais: vMais, calc: vCalc }[st.view] || vLista;
+  const fn = { lista: vLista, ficha: vFicha, agenda: vAgenda, passagem: vPassagem, importar: vImportar, antigos: vAntigos, mais: vMais, calc: vCalc, relatorio: vRelatorio, uso: vUso }[st.view] || vLista;
   // mantém a altura durante a troca do conteúdo: sem isso o navegador "sobe" a página
   if (!novaTela) v.style.minHeight = v.offsetHeight + 'px';
   fn(v);
@@ -621,7 +621,7 @@ function mudarStatus(p) {
     onMount: m => $$('[data-st]', m).forEach(b => b.onclick = () => {
       const novo = b.dataset.st; const sai = !C.ATIVOS.includes(novo) && C.ATIVOS.includes(p.status || 'acomp');
       const { prox, ant } = vizinhos();
-      p.status = novo; if (sai) p.desfecho = hojeISO();
+      p.status = novo; if (sai) { p.desfecho = hojeISO(); p.encerradoEm = hojeISO(); }
       salvar(p, `mudou a situação para "${(C.STATUS.find(x => x[0] === novo) || [])[1]}"`); closeModal();
       toast(sai ? 'Paciente saiu da lista ativa (fica em Pacientes antigos)' : 'Situação atualizada');
       if (sai) { const alvo = prox || ant; location.hash = alvo ? `#/p/${alvo.id}/${st.tab}` : '#/'; } else render();
@@ -1493,7 +1493,7 @@ function vAntigos(v) {
 function vMais(v) {
   const esc_ = escalaHosp();
   v.innerHTML = `<div class="pg narrow"><div class="marca-g"><img src="assets/logo-ctr.png" alt=""><div><b>${esc(NOME_APP)}</b><small>${esc(SUBTITULO)}</small></div></div>
-    <section class="card menu"><a href="#/calc">${I.calc}<span>Calculadoras nefrológicas</span>${I.prox}</a></section>
+    <section class="card menu"><a href="#/calc">${I.calc}<span>Calculadoras nefrológicas</span>${I.prox}</a><a href="#/relatorio">${I.grafico}<span>Relatório mensal (gestão)</span>${I.prox}</a>${ehAdmin() ? `<a href="#/uso">${I.grafico}<span>Painel de uso da equipe</span>${I.prox}</a>` : ''}<a href="termos.html" target="_blank" rel="noopener">${I.doc}<span>Termos de uso e privacidade</span>${I.prox}</a></section>
     <section class="card"><h3>Seu cadastro médico <button class="btn sm sec" id="editperf">${I.lapis}Editar</button></h3>
       <div class="kv"><div><span class="k">Nome</span><span class="v">${esc(perfil().nome || 'não preenchido')}</span></div><div><span class="k">Registro</span><span class="v">${esc(registro() || 'não preenchido')}</span></div>
       <div><span class="k">Assinatura nas evoluções</span><span class="v">NEFROLOGIA - ${esc(up(assinatura()))}</span></div></div></section>
@@ -1587,6 +1587,67 @@ function exportar(tipo) {
   }
   reg(`exportou dados (${tipo === 'json' ? 'backup completo' : tipo === 'pac' ? 'pacientes' : 'exames'})`);
   toast('Arquivo gerado');
+}
+// ---------------- Relatório mensal de gestão (por hospital) ----------------
+const mesISO = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+const nomeMes = m => { const [y, mm] = m.split('-'); return ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'][+mm - 1] + ' de ' + y; };
+function dadosMes(mes) {
+  const ini = mes + '-01', fim = mes + '-31';
+  const no = d => !!d && String(d).slice(0, 10) >= ini && String(d).slice(0, 10) <= fim;
+  const enc = p => p.encerradoEm || p.desfecho || '';
+  const linha = ps => {
+    const acomp = ps.filter(p => (p.aval1 || p.admissao || '') <= fim && (!enc(p) || enc(p) >= ini));
+    const sess = ps.flatMap(p => (p.sessoes || []).filter(x => x && x.status === 'realizada' && no(x.data)));
+    const mods = {}; sess.forEach(x => { const k = x.mod || 'outra'; mods[k] = (mods[k] || 0) + 1; });
+    const fechados = ps.filter(p => no(enc(p)));
+    const desf = {}; fechados.forEach(p => { const k = p.status || 'outro'; desf[k] = (desf[k] || 0) + 1; });
+    const durs = fechados.map(p => p.aval1 ? diasEntre(p.aval1, enc(p)) + 1 : null).filter(x => x != null && x >= 0);
+    return {
+      acomp: acomp.length, novos: ps.filter(p => no(p.aval1)).length,
+      avals: ps.reduce((t, p) => t + Object.entries(p.aval || {}).filter(([d, a]) => no(d) && a && a.salvo).length, 0),
+      evols: ps.reduce((t, p) => t + (p.evolucoes || []).filter(e => e && no(e.data || e.em)).length, 0),
+      sess: sess.length, dialisaram: ps.filter(p => (p.sessoes || []).some(x => x && x.status === 'realizada' && no(x.data))).length,
+      mods, desf, mediaDias: durs.length ? Math.round(durs.reduce((a, b) => a + b, 0) / durs.length) : null,
+    };
+  };
+  const por = (st.config.hospitais || []).map(h => ({ h, d: linha(st.pacientes.filter(p => (p.hosp || 'hmsb') === h.id)) }));
+  return { por, total: linha(st.pacientes) };
+}
+function vRelatorio(v) {
+  const mes = st.relMes || mesISO();
+  const R = dadosMes(mes); const cols = [...R.por, { h: { sigla: 'Total' }, d: R.total }];
+  const mods = [...new Set(cols.flatMap(c => Object.keys(c.d.mods)))];
+  const desfs = [...new Set(cols.flatMap(c => Object.keys(c.d.desf)))];
+  const stNome = k => (C.STATUS.find(x => x[0] === k) || [k, k])[1];
+  const L = [['Pacientes acompanhados', c => c.acomp], ['Novos pareceres', c => c.novos], ['Avaliações diárias registradas', c => c.avals], ['Evoluções registradas', c => c.evols],
+    ['Sessões de diálise realizadas', c => c.sess], ...mods.map(m => [`- ${m}`, c => c.mods[m] || 0, 1]), ['Pacientes que dialisaram', c => c.dialisaram],
+    ...desfs.map(k => [`Desfecho: ${stNome(k)}`, c => c.desf[k] || 0]), ['Tempo médio de acompanhamento dos encerrados (dias)', c => c.mediaDias ?? '-']];
+  const meses = [...Array(12)].map((_, i) => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - i); return mesISO(d); });
+  v.innerHTML = `<div class="pg"><div class="pg-h"><h1 class="ttl">Relatório mensal</h1><div class="row rel-acoes"><select id="relmes" aria-label="Mês">${meses.map(m => `<option value="${m}" ${m === mes ? 'selected' : ''}>${nomeMes(m)}</option>`).join('')}</select>
+      <button class="btn sm sec" id="relcsv">${I.doc}Planilha</button><button class="btn sm" id="relimp">${I.doc}Imprimir / PDF</button></div></div>
+    <section class="card rel"><h3>Nefrologia Hospitalar - CTR Cuiabá · ${nomeMes(mes)}</h3>
+      <div class="hscroll"><table class="tex full reltab"><thead><tr><th>Indicador</th>${cols.map(c => `<th>${esc(c.h.sigla)}</th>`).join('')}</tr></thead>
+      <tbody>${L.map(([n, f, sub]) => `<tr${sub ? ' class="sub"' : ''}><th>${esc(n)}</th>${cols.map(c => `<td>${f(c.d)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+      <div class="muted tiny">Contagens feitas a partir dos registros do sistema (cadastros, avaliações, evoluções, sessões e desfechos). Gerado em ${fmtDH(new Date().toISOString())} por ${esc(perfil().nome || emailAtual())}.</div></section></div>`;
+  $('#relmes', v).onchange = e => { st.relMes = e.target.value; render(); };
+  $('#relimp', v).onclick = () => { reg(`imprimiu o relatório mensal (${nomeMes(mes)})`); window.print(); };
+  $('#relcsv', v).onclick = () => { E.baixar(`relatorio-${mes}.csv`, E.csv([['Indicador', ...cols.map(c => c.h.sigla)], ...L.map(([n, f]) => [n, ...cols.map(c => f(c.d))])]), 'text/csv'); reg(`exportou o relatório mensal (${nomeMes(mes)})`); };
+}
+// ---------------- Painel de uso (registro de atividades) ----------------
+async function vUso(v) {
+  if (!ehAdmin()) { v.innerHTML = '<div class="pg narrow"><div class="notice">Somente administradores.</div></div>'; return; }
+  v.innerHTML = '<div class="pg narrow"><div class="muted">Carregando...</div></div>';
+  let r = []; try { r = await E.lerAuditoria(2000); } catch (e) { v.innerHTML = '<div class="pg narrow"><div class="notice">Não foi possível ler o registro de atividades.</div></div>'; return; }
+  const desde = new Date(Date.now() - 30 * 864e5).toISOString(); r = r.filter(x => (x.quando || '') >= desde);
+  const conta = re => r.filter(x => re.test(x.acao || '')).length;
+  const pessoas = {}; r.forEach(x => { const k = x.nome || x.email || '?'; const o = pessoas[k] || (pessoas[k] = { n: 0, dias: new Set(), ult: '' }); o.n++; o.dias.add((x.quando || '').slice(0, 10)); if ((x.quando || '') > o.ult) o.ult = x.quando; });
+  const dias = new Set(r.map(x => (x.quando || '').slice(0, 10))).size;
+  const K = [['Pessoas que usaram', Object.keys(pessoas).length], ['Dias com uso', dias], ['Fichas abertas', conta(/abriu a ficha/)], ['Evoluções registradas ou copiadas', conta(/evolu/)],
+    ['Laudos importados', conta(/laudo|importou/)], ['Sessões e prescrições de diálise', conta(/sess|prescre/)], ['Passagens de plantão', conta(/passagem/)], ['Pacientes cadastrados', conta(/cadastrou/)]];
+  v.innerHTML = `<div class="pg narrow"><div class="pg-h"><h1 class="ttl">Painel de uso - últimos 30 dias</h1></div>
+    <div class="kpis-uso">${K.map(([n, x]) => `<div class="kpi-u"><b>${x}</b><small>${n}</small></div>`).join('')}</div>
+    <section class="card"><h3>Por pessoa</h3>${Object.entries(pessoas).sort((a, b) => b[1].n - a[1].n).map(([n, x]) => `<div class="rec row between"><span><b>${esc(n)}</b><small class="muted"> · ${x.dias.size} dia(s) · último acesso ${esc(fmtDH(x.ult))}</small></span><span class="tag">${x.n} ações</span></div>`).join('') || '<div class="muted small">Sem atividade registrada no período.</div>'}</section>
+    <div class="muted tiny">Fonte: registro de atividades do sistema (só administradores veem). Mostra a adesão da equipe, por exemplo durante o piloto.</div></div>`;
 }
 function vCalc(v) {
   const F = st.calcSexo === 'F';

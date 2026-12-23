@@ -88,7 +88,7 @@ const APP = {
       for (let i = 0; i < 30; i++) { if (!await T.clica('.pnav .pn.prox', { opcional: true })) break; T.largura('botão próximo'); }
       await T.vai(`#/p/${ids[3]}/hoje`); for (let i = 0; i < 10; i++) { if (!await T.clica('#bprox', { opcional: true, espera: 120 })) break; } },
     async (T, ids) => { T.etapa('Menu do paciente'); await T.vai(`#/p/${ids[2]}/hoje`); await T.clica('#fmenu'); T.largura('menu do paciente'); await T.fecha(); },
-    async T => { for (const v of ['agenda', 'passagem', 'importar', 'antigos', 'mais', 'calc']) { T.etapa('Tela: ' + v); await T.vai('#/' + v, v); await T.fecha(); }
+    async T => { for (const v of ['agenda', 'passagem', 'importar', 'antigos', 'mais', 'calc', 'relatorio', 'uso']) { T.etapa('Tela: ' + v); await T.vai('#/' + v, v); await T.fecha(); }
       const tp = T.d.querySelector('#tpass'); if (tp) T.textoOk(tp.value, 'passagem de plantão'); },
     async T => { T.etapa('Tela pequena (320 px)'); await T.carrega(320); await T.espera('.pcard', 15000);
       for (const h of ['#/', '#/p/z1/hoje', '#/p/z1/exames', '#/p/z2/hoje', '#/p/z3/cadastro', '#/passagem', '#/mais']) await T.vai(h, '320px ' + h); },
