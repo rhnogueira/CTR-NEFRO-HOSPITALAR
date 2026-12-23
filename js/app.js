@@ -724,8 +724,9 @@ function tHoje(c, p) {
       <button type="button" class="linkbtn" id="frase">${I.mais1}frase</button>
       ${ta('interc', 'Intercorrências clínicas relevantes', a.interc, { rows: 2 })}</section>
     <div class="secttl"><span class="secn">03</span>Exames e decisão</div>
-    <section class="card"><h3>Laboratório <button type="button" class="btn sm sec" id="selex">${I.grafico}Selecionar exames por data</button></h3>
-      ${ta('lab', 'Exames que entram na evolução', a.lab, { rows: 3, ph: 'Toque em "Selecionar exames por data" ou deixe vazio para entrar os últimos 7 dias automaticamente' })}
+    <section class="card"><h3>Laboratório <small class="muted">marque os dias que entram na evolução</small></h3>
+      ${diasLabHtml(p, data, a)}
+      ${ta('lab', 'Complemento do laboratório (opcional)', a.lab, { rows: 2, ph: 'Ex.: gasometria venosa de hoje, resultado parcial de cultura...' })}
       ${ta('exInt', 'Exames de interesse (culturas, sorologias, outros)', a.exInt, { rows: 2 })}</section>
     <section class="card" id="imgcard"><h3>Exames de imagem <button type="button" class="btn sm sec" id="addimg">${I.mais1}Laudo</button></h3><div id="imglist"></div></section>
     <section class="card"><h3>Análise</h3>
@@ -784,7 +785,7 @@ function tHoje(c, p) {
     if (ed) { gravar(); formImagem(p, (p.imagens || []).find(r => r.id === ed.dataset.ei), () => { listaImg(); prev(); }); }
     if (xx && await confirmar('Excluir este laudo de imagem?')) { gravar(); p.imagens = (p.imagens || []).filter(r => r.id !== xx.dataset.xi); salvar(p, 'excluiu laudo de imagem'); listaImg(); prev(); }
   });
-  $('#selex', c).onclick = () => { gravar(); selecionarExames(p, data, txt => { form.lab.value = txt; a.lab = txt; gravar(); prev(); }); };
+  ligaDiasLab(c, p, data, a, () => { agenda(); prev(); });
   const gravar = (silencioso = true) => {
     clearTimeout(timer);
     a.salvo = true; a.autor = autor(); a.em = agoraTxt();
@@ -825,6 +826,29 @@ function tHoje(c, p) {
 }
 
 // ---------------- Seleção de exames por data (vai para o Laboratório da evolução) ----------------
+// Dias de exames com visto: o que estiver marcado entra no Laboratório da evolução (do mais antigo para o mais recente)
+const diasDeExame = (p, data) => datasExames(p).filter(d => d <= data).reverse().slice(0, 30);
+function diasLabMarcados(p, data, a) {
+  if (Array.isArray(a.diasLab)) return new Set(a.diasLab);
+  return String(a.lab || '').trim() ? new Set() : new Set(diasDeExame(p, data).slice(0, 7)); // padrão: últimos 7 dias, como antes
+}
+function diasLabHtml(p, data, a) {
+  const ds = diasDeExame(p, data);
+  if (!ds.length) return '<div class="muted small">Nenhum exame lançado até esta data. Importe o laudo ou lance na aba Exames.</div>';
+  const sel = diasLabMarcados(p, data, a);
+  const n = d => Object.values(p.exames?.[d] || {}).filter(v => v != null && v !== '').length;
+  return `<div class="diaslab" id="diaslab" role="group" aria-label="Dias de exames na evolução">${ds.map(d => `<button type="button" class="dl${sel.has(d) ? ' on' : ''}" data-dl="${d}" aria-pressed="${sel.has(d)}"><span class="dl-v" aria-hidden="true">${I.check}</span><b>${fmtDm(d)}</b><small>${n(d)} exame${n(d) === 1 ? '' : 's'}</small></button>`).join('')}</div>
+    <div class="dl-acoes"><button type="button" class="linkbtn" data-dlq="1">Só o mais recente</button><button type="button" class="linkbtn" data-dlq="3">Últimos 3</button><button type="button" class="linkbtn" data-dlq="todos">Todos</button><button type="button" class="linkbtn" data-dlq="0">Nenhum</button><span class="muted tiny" id="dlcont"></span></div>`;
+}
+function ligaDiasLab(c, p, data, a, mudou) {
+  const box = $('#diaslab', c); if (!box) return;
+  const ds = diasDeExame(p, data);
+  const conta = () => { const n = (a.diasLab || [...diasLabMarcados(p, data, a)]).length; const el = $('#dlcont', c); if (el) el.textContent = n ? `${n} dia${n > 1 ? 's' : ''} na evolução` : 'nenhum dia na evolução'; };
+  const aplica = lista => { a.diasLab = [...new Set(lista)].sort(); $$('.dl', box).forEach(b => { const on = a.diasLab.includes(b.dataset.dl); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); conta(); mudou(); };
+  box.addEventListener('click', e => { const b = e.target.closest('.dl'); if (!b) return; const atual = new Set(a.diasLab || diasLabMarcados(p, data, a)); atual.has(b.dataset.dl) ? atual.delete(b.dataset.dl) : atual.add(b.dataset.dl); aplica([...atual]); });
+  $$('[data-dlq]', c).forEach(b => b.onclick = () => { const q = b.dataset.dlq; aplica(q === 'todos' ? ds : ds.slice(0, +q)); });
+  conta();
+}
 function selecionarExames(p, data, aoCopiar) {
   const ds = datasExames(p).filter(d => d <= data).reverse();
   if (!ds.length) { toast('Sem exames lançados até esta data'); return; }

@@ -126,9 +126,12 @@ export function gerarEvolucao(p, data, assinatura) {
   L.push('');
   const aHoje = p.aval?.[data] || {};
   const cr0 = primeiro(p, 'cr');
-  if (String(aHoje.lab || '').trim()) {
+  // Dias de exames marcados com visto na aba Hoje (ou texto livre); sem nenhuma escolha, entram os últimos 7 dias
+  const diasLab = Array.isArray(aHoje.diasLab) ? aHoje.diasLab.filter(d => d <= data).sort() : null;
+  if (diasLab || String(aHoje.lab || '').trim()) {
     L.push('# LABORATÓRIO:');
     if (cr0) L.push(`CR DA ADMISSÃO: ${fmtN(cr0.v)} (${fmtD(cr0.d)}).`);
+    for (const d of diasLab || []) { const t = linhaDia({ ...p, aval: {} }, d); if (t) L.push(`${fmtDm(d)}: ${t}.`); }
     L.push(...linhas(aHoje.lab).map(x => up(x)));
     const cl = linhaDia({ exames: {}, aval: p.aval }, data); if (cl) L.push(`CLÍNICA ${fmtDm(data)}: ${cl}.`);
   } else {
