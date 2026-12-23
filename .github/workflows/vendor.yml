@@ -1,0 +1,33 @@
+# Baixa para o próprio site as bibliotecas que antes vinham de servidores externos
+# (reconhecimento de texto, leitor de PDF alternativo e fontes). Rodar manualmente quando precisar atualizar.
+name: Atualizar bibliotecas locais
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  vendor:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Baixar pacotes
+        run: |
+          set -e
+          T=$(mktemp -d); cd $T
+          for p in tesseract.js@5.1.1 tesseract.js-core@5.1.1 @tesseract.js-data/por@1.0.0 pdfjs-dist@3.11.174 @fontsource-variable/manrope@5 @fontsource/cormorant-garamond@5; do npm pack "$p" --silent; done
+          for f in *.tgz; do mkdir -p "x_$f"; tar xzf "$f" -C "x_$f"; done
+          cd "$GITHUB_WORKSPACE"
+          mkdir -p vendor/ocr vendor/ocr/lang vendor/pdfjs3 vendor/fontes
+          cp $T/x_tesseract.js-5*/package/dist/tesseract.min.js $T/x_tesseract.js-5*/package/dist/worker.min.js vendor/ocr/
+          cp $T/x_tesseract.js-core-5*/package/tesseract-core-simd-lstm.wasm.js $T/x_tesseract.js-core-5*/package/tesseract-core-lstm.wasm.js vendor/ocr/
+          cp $T/x_tesseract.js-data-por-*/package/4.0.0_best_int/por.traineddata.gz vendor/ocr/lang/
+          cp $T/x_pdfjs-dist-3*/package/legacy/build/pdf.min.js $T/x_pdfjs-dist-3*/package/legacy/build/pdf.worker.min.js vendor/pdfjs3/
+          cp $T/x_fontsource-variable-manrope-*/package/files/manrope-latin-wght-normal.woff2 vendor/fontes/
+          for w in 500 600 700; do cp $T/x_fontsource-cormorant-garamond-*/package/files/cormorant-garamond-latin-$w-normal.woff2 vendor/fontes/; done
+          ls -la vendor/ocr vendor/ocr/lang vendor/pdfjs3 vendor/fontes
+      - name: Publicar
+        run: |
+          git config user.name "github-actions[bot]"; git config user.email "41898341+github-actions[bot]@users.noreply.github.com"
+          git add vendor
+          git diff --cached --quiet || git commit -m "Bibliotecas locais: reconhecimento de texto, leitor de PDF alternativo e fontes"
+          git push
