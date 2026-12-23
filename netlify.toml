@@ -6,7 +6,7 @@
   [headers.values]
     X-Frame-Options = "SAMEORIGIN"
     X-Content-Type-Options = "nosniff"
-    Referrer-Policy = "no-referrer"
+    Referrer-Policy = "strict-origin"   # envia só o endereço do site (sem a página): necessário para restringir a chave do Firebase aos sites da CTR
     X-Robots-Tag = "noindex, nofollow"
 
 [[headers]]
