@@ -4,7 +4,7 @@
 // - Nunca guarda dados de pacientes: as chamadas ao banco (googleapis) e às funções passam direto.
 const VERSAO = '202612222103';
 const APP = 'app-' + VERSAO, LIBS = 'libs-v1';
-const BASICO = ["/", "/css/style.css", "/icons/apple-touch-icon.png", "/icons/favicon.svg", "/icons/icon-192.png", "/index.html", "/js/app.js", "/js/catalog.js", "/js/config.js", "/js/demo.js", "/js/equipe.js", "/js/fundo.js", "/js/pdf.js", "/js/pdferro.js", "/js/rede.js", "/js/store.js", "/js/transcricao.js", "/js/util.js", "/manifest.webmanifest", "/vendor/fontes/manrope-latin-wght-normal.woff2", "/vendor/pdfjs/pdf.min.mjs", "/vendor/pdfjs/pdf.worker.min.mjs"];
+const BASICO = ["/", "/css/style.css", "/icons/apple-touch-icon.png", "/icons/favicon.svg", "/icons/icon-192.png", "/index.html", "/js/app.js", "/js/catalog.js", "/js/config.js", "/js/demo.js", "/js/ditado.js", "/js/equipe.js", "/js/fundo.js", "/js/pdf.js", "/js/pdferro.js", "/js/rede.js", "/js/store.js", "/js/transcricao.js", "/js/util.js", "/manifest.webmanifest", "/vendor/fontes/manrope-latin-wght-normal.woff2", "/vendor/pdfjs/pdf.min.mjs", "/vendor/pdfjs/pdf.worker.min.mjs"];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(APP).then(c => Promise.all(BASICO.map(u => c.add(new Request(u, { cache: 'reload' })).catch(() => {})))).then(() => self.skipWaiting()));
 });

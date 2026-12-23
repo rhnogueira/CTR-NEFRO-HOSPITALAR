@@ -489,3 +489,26 @@ input[type="date"], input[type="time"] { overflow: hidden; }
 /* Faixa de sem internet */
 .faixa-rede { position: fixed; left: 0; right: 0; top: 0; z-index: 9999; padding: calc(6px + env(safe-area-inset-top)) 14px 6px; background: #8a5a00; color: #fff; font-size: .8rem; font-weight: 700; text-align: center; line-height: 1.3; box-shadow: 0 2px 8px rgba(0,0,0,.15); }
 .faixa-rede.volta { background: #1d7a46; }
+
+/* ---------- Toque e leitura no celular ---------- */
+.mic-host { position: relative; }
+textarea.com-mic { padding-right: 46px; }
+.mic.mic-solto { position: relative; right: auto; bottom: auto; display: grid; margin: -42px 6px 6px auto; z-index: 1; }
+.mic { position: absolute; right: 6px; bottom: 6px; width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--line); background: #fff; color: #1178ba; display: grid; place-items: center; cursor: pointer; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+.mic.gravando { background: #c0392b; color: #fff; border-color: #c0392b; animation: pulsa 1.2s infinite; }
+@keyframes pulsa { 50% { box-shadow: 0 0 0 6px rgba(192,57,43,.2); } }
+.ditado-aviso { position: fixed; left: 50%; bottom: 90px; transform: translateX(-50%); background: #10283c; color: #fff; padding: 10px 14px; border-radius: 12px; font-size: .85rem; z-index: 9999; max-width: 90vw; }
+@media (pointer: coarse) {
+  small { font-size: max(11px, .7rem); }
+  .linkbtn { min-height: 36px; display: inline-flex; align-items: center; }
+  .iconbtn { min-width: 40px; min-height: 40px; }
+}
+@media (pointer: coarse) {
+  .dxc { min-height: 40px; padding-top: 8px; padding-bottom: 8px; }
+  .ch, .chips .ch { min-height: 36px; }
+  .xcol { min-width: 32px; min-height: 32px; }
+  .kv .k, .tex2 th, .ut-u { font-size: 11px; }
+}
+/* Barra inferior da aba Hoje: 4 botões sem quebrar o texto no celular */
+.dock-in { gap: 6px; } .dock-in .btn { white-space: nowrap; min-width: 0; }
+@media (max-width: 420px) { .dock-in .btn { padding-left: 10px; padding-right: 10px; font-size: .86rem; } .dock-in .btn svg { margin-right: 4px; } }
