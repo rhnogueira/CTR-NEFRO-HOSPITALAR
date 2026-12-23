@@ -9,7 +9,7 @@ on:
     - cron: '17 10 * * 1'   # toda segunda-feira, 06:17 em Cuiabá
 jobs:
   estresse:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04   # versão fixa: o Safari de teste (WebKit) depende de bibliotecas desta versão
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
