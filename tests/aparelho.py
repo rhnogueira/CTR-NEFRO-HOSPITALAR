@@ -3,7 +3,7 @@
 # Uso: python3 tests/aparelho.py [chromium|webkit ...]  -> sai com código 1 se houver falha.
 import asyncio, os, subprocess, sys, time
 from playwright.async_api import async_playwright
-RAIZ = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
+RAIZ = os.path.abspath(os.environ.get('RAIZ') or os.path.join(os.path.dirname(__file__), '..'))
 PORTA = int(os.environ.get('PORTA', '8798'))
 MOTORES = sys.argv[1:] or ['chromium', 'webkit']
 async def roda(p, motor):

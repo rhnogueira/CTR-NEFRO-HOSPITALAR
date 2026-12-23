@@ -27,3 +27,7 @@ jobs:
         run: python tests/estresse.py
       - name: Página /teste em Chrome e Safari (inclui laudos de laboratório e de imagem, com reconhecimento de texto)
         run: python tests/aparelho.py chromium webkit
+      - name: Versão compactada (a mesma que vai para o site) em Chrome e Safari
+        run: |
+          rm -rf /tmp/site && cp -r . /tmp/site && (cd /tmp/site && bash scripts/compactar.sh)
+          RAIZ=/tmp/site PORTA=8797 python tests/aparelho.py chromium webkit

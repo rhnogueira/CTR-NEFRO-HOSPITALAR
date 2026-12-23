@@ -1,5 +1,10 @@
 [build]
   publish = "."
+  command = "bash scripts/compactar.sh"
+
+# A chave web do Firebase é pública por natureza; o detector de segredos do Netlify a confunde com senha.
+[build.environment]
+  SECRETS_SCAN_SMART_DETECTION_OMIT_VALUES = "AIzaSyCxSdGlX44ysi4F3qbjsCjoOUzl4BRRD9g"
 
 [[headers]]
   for = "/*"
