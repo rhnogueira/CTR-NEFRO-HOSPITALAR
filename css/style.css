@@ -547,3 +547,47 @@ textarea.com-mic { padding-right: 46px; }
 .btnrow.wrapf .btn { flex: initial; }
 @media (max-width: 360px) { .seg2 button { padding: 5px 7px; font-size: .64rem; } }
 #view .btnrow > .btn { white-space: nowrap; flex: 1 1 150px; } #view .btnrow.wrapf > .btn { flex: initial; }
+
+/* ---------- Relatório para enfermagem ---------- */
+.enf-capa { background: var(--solid); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; margin: 10px 0 14px; font-size: .9rem; }
+.enf-indice { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 6px; font-size: .82rem; color: var(--tx-2); }
+.enf { background: var(--solid); border: 1px solid var(--line); border-radius: 16px; padding: 14px; margin-bottom: 14px; }
+.enf-h { display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: center; border-bottom: 2px solid var(--pri); padding-bottom: 10px; }
+.enf-leito { background: var(--pri); color: #fff; border-radius: 12px; padding: 6px 12px; text-align: center; min-width: 56px; } .enf-leito small { display: block; font-size: 10px; opacity: .85; text-transform: uppercase; letter-spacing: .06em; } .enf-leito b { font-size: 1.3rem; }
+.enf-id h3 { margin: 0; font-size: 1.05rem; letter-spacing: .01em; } .enf-id div { font-size: .82rem; color: var(--tx-2); }
+.enf-mod { text-align: right; } .enf-mod b { display: block; font-size: 1rem; color: var(--pri); } .enf-mod small { font-size: .75rem; color: var(--tx-2); }
+.enf-al { display: grid; gap: 4px; margin: 10px 0 2px; } .enf-al div { padding: 6px 10px; border-radius: 10px; font-size: .84rem; font-weight: 600; }
+.enf-al .bad { background: #fde4e1; color: #8e2418; } .enf-al .warn { background: #fff3dc; color: #7a5000; }
+.enf-b { margin-top: 12px; } .enf-b h4 { margin: 0 0 6px; font-size: .74rem; text-transform: uppercase; letter-spacing: .07em; color: var(--pri); } .enf-b h4 small { text-transform: none; letter-spacing: 0; color: var(--tx-3); font-weight: 500; }
+.eg { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 12px; } @media (min-width: 700px) { .eg { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.ec { border-bottom: 1px solid var(--line); padding: 3px 0 5px; min-width: 0; } .ec small { display: block; font-size: 11px; color: var(--tx-3); } .ec b { font-size: .92rem; font-weight: 650; overflow-wrap: anywhere; } .ec b small { display: inline; color: var(--tx-2); }
+.vz { color: var(--tx-3); font-weight: 400; }
+.enf-obs { margin-top: 8px; background: #f4f7fa; border-radius: 10px; padding: 8px 10px; font-size: .88rem; } .enf-obs small { display: block; font-size: 11px; color: var(--tx-3); }
+.enf-ex { display: flex; flex-wrap: wrap; gap: 6px; } .enf-ex span { background: #f4f7fa; border-radius: 8px; padding: 4px 8px; font-size: .84rem; } .enf-ex small { color: var(--tx-3); font-size: 10.5px; }
+.preencher { border: 1.5px dashed var(--line); border-radius: 12px; padding: 10px; }
+.eg4 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 14px; } @media (min-width: 700px) { .eg4 { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.eg2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 14px; margin-top: 8px; }
+.lin small { display: block; font-size: 11px; color: var(--tx-3); } .lin span { display: block; border-bottom: 1px solid #9aa9b6; height: 26px; } .lin.alta { margin-top: 8px; } .lin.alta span { height: 56px; background: repeating-linear-gradient(transparent 0 27px, #c7d1da 27px 28px); border-bottom: 0; }
+.enf-f { margin-top: 10px; font-size: .74rem; color: var(--tx-3); text-align: right; }
+@media print {
+  @page { size: A4; margin: 12mm; }
+  .no-print, .side, .bnav, .topo, .hdr, .faixa-rede, .pnav, .enf-rod, .mic, header.app-h { display: none !important; }
+  body, .enf-pg, .enf { background: #fff !important; } .pg.enf-pg { max-width: none !important; padding: 0 !important; margin: 0 !important; }
+  .enf { border: 1px solid #b9c4ce; box-shadow: none; break-inside: avoid; page-break-inside: avoid; }
+  .enf.folha { break-after: page; page-break-after: always; } .enf.folha:last-of-type { break-after: auto; page-break-after: auto; }
+  .eg, .eg4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .enf-leito { -webkit-print-color-adjust: exact; print-color-adjust: exact; } .enf-al div { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .enf-capa { border: 0; padding: 0 0 6px; }
+}
+@media print {
+  canvas, #toast, .toast, .toasts { display: none !important; }
+  .enf-pg { font-size: 11.5px; } .enf { padding: 8px 10px; margin-bottom: 8px; }
+  .enf-h { padding-bottom: 6px; } .enf-leito b { font-size: 1.1rem; } .enf-id h3 { font-size: 14px; }
+  .enf-b { margin-top: 7px; } .enf-b h4 { margin-bottom: 3px; font-size: 9.5px; }
+  .ec { padding: 1px 0 3px; } .ec b { font-size: 11.5px; } .ec small, .lin small { font-size: 9px; }
+  .enf-al { margin: 6px 0 0; } .enf-al div { padding: 3px 8px; font-size: 10.5px; }
+  .enf-ex span { padding: 2px 6px; font-size: 10.5px; }
+  .preencher { padding: 6px 8px; } .lin span { height: 20px; } .lin.alta span { height: 42px; background: repeating-linear-gradient(transparent 0 20px, #c7d1da 20px 21px); }
+  .enf-capa { font-size: 11px; margin: 0 0 6px; } .enf-f { margin-top: 4px; font-size: 9px; }
+}
+@media print { html, body, .shell, .main, .enf-pg { background: #fff !important; } .shell, .main { min-height: 0 !important; height: auto !important; } }

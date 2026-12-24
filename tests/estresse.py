@@ -80,10 +80,10 @@ async def main():
                 if bt:
                     try: await bt.click(timeout=1500)
                     except Exception: pass
-                for v in ['#/', '#/agenda', '#/passagem', '#/importar', '#/antigos', '#/mais', '#/calc']:
+                for v in ['#/', '#/agenda', '#/passagem', '#/importar', '#/antigos', '#/mais', '#/calc', '#/enfermagem']:
                     onde['w'] = f'{h} {v}'; await pg.evaluate(f"location.hash='{v}'"); await pg.wait_for_timeout(200); await fecha(pg); await largura(pg, onde['w'])
             await pg.set_viewport_size({'width': 320, 'height': 640})
-            for h in ['#/', '#/p/p0/hoje', '#/p/p0/exames', '#/p/p0/dialise', '#/agenda', '#/passagem', '#/mais', '#/p/z3/hoje', '#/p/z3/cadastro']:
+            for h in ['#/', '#/p/p0/hoje', '#/p/p0/exames', '#/p/p0/dialise', '#/agenda', '#/passagem', '#/enfermagem', '#/mais', '#/p/z3/hoje', '#/p/z3/cadastro']:
                 onde['w'] = f'320px {h}'; await pg.evaluate(f"location.hash='{h}'"); await pg.wait_for_timeout(350); await fecha(pg); await largura(pg, onde['w'])
             if await pg.evaluate('window.__xss || null'): F['outros'].append('CÓDIGO INJETADO FOI EXECUTADO (falha de segurança)')
             await b.close()

@@ -297,7 +297,7 @@ const NAV = [
   ['lista', 'Pacientes', I.pac, '#/'], ['agenda', 'Diálise', I.gota, '#/agenda'], ['passagem', 'Passagem', I.prancheta, '#/passagem'],
 ];
 const FERR = [
-  ['importar', 'Importar exames', I.frasco, '#/importar'], ['novos', 'Importar pacientes', I.importa, '#/importar/pacientes'],
+  ['enfermagem', 'Relatório enfermagem', I.doc, '#/enfermagem'], ['importar', 'Importar exames', I.frasco, '#/importar'], ['novos', 'Importar pacientes', I.importa, '#/importar/pacientes'],
   ['antigos', 'Pacientes antigos', I.relogio, '#/antigos'], ['mais', 'Mais', I.mais, '#/mais'],
 ];
 function montarShell() {
@@ -345,7 +345,7 @@ function route() {
   if ((m = h.match(/^#\/p\/([^/]+)(?:\/(\w+))?/))) {
     if (st.pid !== m[1]) { st.dataAval = hojeISO(); }
     st.view = 'ficha'; st.pid = m[1]; st.tab = m[2] || 'hoje';
-  } else if ((m = h.match(/^#\/(agenda|passagem|importar|antigos|mais|calc|relatorio|uso)(?:\/(\w+))?/))) { st.view = m[1]; st.sub = m[2]; st.pid = null; }
+  } else if ((m = h.match(/^#\/(agenda|passagem|importar|antigos|mais|calc|relatorio|uso|enfermagem)(?:\/(\w+))?/))) { st.view = m[1]; st.sub = m[2]; st.pid = null; }
   else { st.view = 'lista'; st.pid = null; }
   render(true);
 }
@@ -373,7 +373,7 @@ function render(novaTela) {
   const sel = $('#selhosp'); if (sel && sel.value !== st.hosp) sel.value = st.hosp;
   $$('.hseg button').forEach(b => b.classList.toggle('on', b.dataset.h === st.hosp));
   syncDot();
-  const fn = { lista: vLista, ficha: vFicha, agenda: vAgenda, passagem: vPassagem, importar: vImportar, antigos: vAntigos, mais: vMais, calc: vCalc, relatorio: vRelatorio, uso: vUso }[st.view] || vLista;
+  const fn = { lista: vLista, ficha: vFicha, agenda: vAgenda, passagem: vPassagem, importar: vImportar, antigos: vAntigos, mais: vMais, calc: vCalc, relatorio: vRelatorio, uso: vUso, enfermagem: vEnfermagem }[st.view] || vLista;
   // mantém a altura durante a troca do conteúdo: sem isso o navegador "sobe" a página
   if (!novaTela) v.style.minHeight = v.offsetHeight + 'px';
   fn(v);
@@ -1227,7 +1227,7 @@ function vAgenda(v) {
   const itens = [];
   for (const p of st.pacientes.filter(x => (x.hosp || 'hmsb') === st.hosp)) for (const x of (p.prescricoes || []).filter(x => x.data === d)) itens.push({ p, x, s: (p.sessoes || []).find(s => s.pres === x.id) });
   itens.sort((a, b) => ordSetor(a.p, b.p));
-  v.innerHTML = `<div class="pg"><div class="pg-h"><h1 class="ttl">${I.gota} Agenda dialítica - ${esc(hospital().sigla)}</h1></div>
+  v.innerHTML = `<div class="pg"><div class="pg-h"><h1 class="ttl">${I.gota} Agenda dialítica - ${esc(hospital().sigla)}</h1><a class="btn sm" href="#/enfermagem">${I.doc}Relatório para enfermagem</a></div>
     <div class="datanav"><button class="iconbtn" id="dant">${I.voltar}</button><input type="date" id="dag" value="${d}"><button class="iconbtn" id="dpro">${I.prox}</button>${d !== hojeISO() ? '<button class="linkbtn" id="dhoje">Hoje</button>' : ''}</div>
     <div class="resumo-ag">${['confirmada', 'realizada', 'pendente', 'cancelada'].map(k => { const n = itens.filter(i => k === 'confirmada' ? i.x.status !== 'cancelada' : k === 'realizada' ? i.s?.status === 'realizada' : k === 'pendente' ? i.x.status !== 'cancelada' && !i.s : i.x.status === 'cancelada' || (i.s && i.s.status !== 'realizada')).length; return `<div><b>${n}</b><span>${{ confirmada: 'Prescritas', realizada: 'Realizadas', pendente: 'Pendentes', cancelada: 'Canceladas / não realizadas' }[k]}</span></div>`; }).join('')}</div>
     ${itens.length ? `<div class="cards">${itens.map(({ p, x, s }) => `<div class="agcard"><div class="leito sm"><small>Leito</small><b>${esc(p.leito || '-')}</b></div>
@@ -1240,6 +1240,80 @@ function vAgenda(v) {
   const dh = $('#dhoje'); if (dh) dh.onclick = () => { st.dataAgenda = hojeISO(); render(); };
   $$('[data-vp]', v).forEach(b => b.onclick = () => { const [pid, xid] = b.dataset.vp.split('|'); const p = S.getPaciente(pid), x = p.prescricoes.find(y => y.id === xid); openModal({ title: `${p.nome} - ${fmtD(x.data)}`, body: `<pre>${esc(textoPrescricao(x))}</pre>`, foot: `<button class="btn" id="cpx">${I.copiar}Copiar</button>`, onMount: m => $('#cpx', m).onclick = () => copiar(textoPrescricao(x), 'Prescrição copiada') }); });
   $$('[data-rs]', v).forEach(b => b.onclick = () => { const [pid, xid] = b.dataset.rs.split('|'); const p = S.getPaciente(pid), x = p.prescricoes.find(y => y.id === xid); const s = (p.sessoes || []).find(y => y.pres === x.id); formSessao(p, s || { pres: x.id, data: x.data, mod: x.mod, uf: x.uf, min: (parseInt(x.dur) || 4) * 60 }); });
+}
+
+// =====================================================================
+// Relatório para a enfermagem (pacientes com diálise prescrita no dia)
+// =====================================================================
+function avalRecente(p, d) {
+  const ds = Object.keys(p.aval || {}).filter(x => x <= d).sort();
+  return ds.length ? { d: ds[ds.length - 1], a: p.aval[ds[ds.length - 1]] || {} } : { d: null, a: {} };
+}
+const lista = v => Array.isArray(v) ? v : v ? [v] : [];
+function alertasEnf(p, x, a) {
+  const out = [];
+  const sor = p.sorologias || {}; const reag = C.SOROLOGIAS.filter(s => sor[s]?.res === 'Reagente' && !/Anti-HBs/.test(s));
+  if (reag.length) out.push({ n: 'bad', t: `Sorologia reagente: ${reag.join(', ')} - máquina/sala de isolamento` });
+  const pend = ['HBsAg', 'Anti-HCV', 'HIV 1/2'].filter(s => !sor[s]);
+  if (pend.length) out.push({ n: 'warn', t: `Sorologia sem resultado no sistema: ${pend.join(', ')}` });
+  if (String(p.alergias || '').trim()) out.push({ n: 'bad', t: `Alergias: ${p.alergias.trim()}` });
+  const k = ultimo(p, 'k'); if (k && k.v >= 6) out.push({ n: 'bad', t: `Potássio ${fmtN(k.v)} em ${fmtDm(k.d)}` });
+  const hb = ultimo(p, 'hb'); if (hb && hb.v < 7) out.push({ n: 'bad', t: `Hemoglobina ${fmtN(hb.v)} em ${fmtDm(hb.d)}` });
+  const dva = lista(a.dva).filter(z => !/sem|não/i.test(z)); if (dva.length) out.push({ n: 'bad', t: `Droga vasoativa: ${dva.join(', ')} - risco de hipotensão` });
+  if (/sem hep|sem anticoag|nenhuma/i.test(x.hep || '')) out.push({ n: 'warn', t: 'Sem heparina: atenção à coagulação do sistema' });
+  return out;
+}
+function vEnfermagem(v) {
+  const d = st.dataAgenda || hojeISO();
+  const itens = [];
+  for (const p of st.pacientes.filter(z => (z.hosp || 'hmsb') === st.hosp)) for (const x of (p.prescricoes || []).filter(z => z.data === d && z.status !== 'cancelada')) itens.push({ p, x });
+  itens.sort((a, b) => ordSetor(a.p, b.p));
+  const folha = st.enfFolha !== false;
+  const h = hospital();
+  const val = (v2, suf = '') => v2 != null && v2 !== '' ? `${esc(String(v2))}${suf}` : '<span class="vz">-</span>';
+  const campo = (rot, v2) => `<div class="ec"><small>${rot}</small><b>${v2}</b></div>`;
+  const blocoPaciente = ({ p, x }, i) => {
+    const { d: da, a } = avalRecente(p, d); const ac = acessoAtivo(p);
+    const ss = sessoesFeitas(p).filter(s => s.data < d); const ult = ss[ss.length - 1];
+    const al = alertasEnf(p, x, a);
+    const exs = ['k', 'na', 'ur', 'cr', 'bic', 'hb', 'ca', 'p'].map(kk => { const u = ultimo(p, kk); return u ? `<span><b>${C.exameByKey[kk].s}</b> ${fmtN(u.v)} <small>${fmtDm(u.d)}</small></span>` : ''; }).filter(Boolean).join('');
+    const diasAc = ac?.data ? diasEntre(ac.data, d) : null;
+    return `<article class="enf${folha ? ' folha' : ''}">
+      <header class="enf-h"><div class="enf-leito"><small>Leito</small><b>${esc(p.leito || '-')}</b></div>
+        <div class="enf-id"><h3>${esc(p.nome)}</h3><div>${p.idade ? esc(p.idade) + ' anos · ' : ''}${esc(p.setor || '')}${p.prontuario ? ' · Pront. ' + esc(p.prontuario) : ''}</div></div>
+        <div class="enf-mod"><b>${esc(x.mod || '-')}</b><small>${fmtD(d)}</small></div></header>
+      ${al.length ? `<div class="enf-al">${al.map(z => `<div class="${z.n}">${z.n === 'bad' ? '!' : 'i'} ${esc(z.t)}</div>`).join('')}</div>` : ''}
+      <section class="enf-b"><h4>1. Prescrição da diálise</h4><div class="eg">
+        ${campo('Duração', val(x.dur))}${campo('UF programada', val(x.uf, ' mL'))}${campo('Fluxo de sangue', val(x.qb, ' mL/min'))}${campo('Fluxo de dialisato', val(x.qd, ' mL/min'))}
+        ${campo('Banho: Na / K / Ca', `${val(x.na)} / ${val(x.k)} / ${val(x.ca)}`)}${campo('Bicarbonato', val(x.bic))}${campo('Temperatura', val(x.temp, ' ºC'))}${campo('Anticoagulação', val(x.hep))}</div>
+        ${x.obs ? `<div class="enf-obs"><small>Observações do médico</small>${esc(x.obs)}</div>` : ''}</section>
+      <section class="enf-b"><h4>2. Acesso vascular</h4><div class="eg">
+        ${ac ? `${campo('Tipo', val(ac.tipo))}${campo('Local', val(ac.sitio))}${campo('Inserção', ac.data ? `${fmtD(ac.data)}${diasAc != null ? ` <small>(${diasAc} dia${diasAc === 1 ? '' : 's'})</small>` : ''}` : val(''))}${campo('Observação', val(ac.obs))}` : campo('Acesso', '<span class="vz">não registrado no sistema</span>')}</div></section>
+      <section class="enf-b"><h4>3. Condição do paciente ${da ? `<small>(avaliação de ${fmtDm(da)})</small>` : ''}</h4><div class="eg">
+        ${campo('PA', a.pas && a.pad ? `${esc(a.pas)}x${esc(a.pad)} mmHg` : val(''))}${campo('FC', val(a.fc, ' bpm'))}${campo('SpO2', val(a.spo2, '%'))}${campo('Peso atual / seco', `${val(a.peso)} / ${val(p.pesoSeco)} kg`)}
+        ${campo('Diurese', val(lista(a.diurese).join(', ') || a.vol))}${campo('Respiratório', val(lista(a.resp).join(', ')))}</div></section>
+      <section class="enf-b"><h4>4. Exames mais recentes</h4>${exs ? `<div class="enf-ex">${exs}</div>` : '<div class="vz">Sem exames lançados.</div>'}</section>
+      <section class="enf-b"><h4>5. Sessão anterior</h4>${ult ? `<div class="eg">${campo('Data', fmtD(ult.data))}${campo('Modalidade', val(ult.mod))}${campo('UF realizada', val(ult.uf, ' mL'))}${campo('Intercorrências', val(lista(ult.interc).join(', ') || 'nenhuma'))}</div>` : '<div class="vz">Primeira sessão registrada nesta internação.</div>'}</section>
+      <section class="enf-b preencher"><h4>6. Registro da enfermagem <small>(preencher na sessão)</small></h4>
+        <div class="eg4">${['Início (hora)', 'Término (hora)', 'Peso pré (kg)', 'Peso pós (kg)', 'PA / FC início', 'PA / FC término', 'UF realizada (mL)', 'Máquina / sala'].map(r => `<div class="lin"><small>${r}</small><span></span></div>`).join('')}</div>
+        <div class="lin alta"><small>Intercorrências e condutas</small><span></span></div>
+        <div class="eg2"><div class="lin"><small>Enfermeiro(a) / COREN</small><span></span></div><div class="lin"><small>Assinatura</small><span></span></div></div></section>
+      <footer class="enf-f">Prescrito por ${esc(x.por || '-')}${x.emTxt ? ' em ' + esc(x.emTxt) : ''} · ${esc(h.sigla || '')} · Paciente ${i + 1} de ${itens.length}</footer>
+    </article>`;
+  };
+  v.innerHTML = `<div class="pg enf-pg"><div class="pg-h no-print"><h1 class="ttl">${I.gota} Relatório para enfermagem - ${esc(h.sigla)}</h1>
+      <div class="row rel-acoes"><button class="btn sm sec" id="enfmodo">${folha ? 'Lista contínua' : 'Uma folha por paciente'}</button><button class="btn sm" id="enfimp" ${itens.length ? '' : 'disabled'}>${I.doc}Imprimir / PDF</button></div></div>
+    <div class="datanav no-print"><button class="iconbtn" id="dant" aria-label="Dia anterior">${I.voltar}</button><input type="date" id="dag" value="${d}" aria-label="Data"><button class="iconbtn" id="dpro" aria-label="Próximo dia">${I.prox}</button>${d !== hojeISO() ? '<button class="linkbtn" id="dhoje">Hoje</button>' : ''}<a class="linkbtn" href="#/agenda">Agenda dialítica</a></div>
+    <div class="enf-capa"><b>${esc(h.nome || h.sigla || '')}</b> · Diálises prescritas para ${fmtD(d)} · ${itens.length} paciente${itens.length === 1 ? '' : 's'}
+      ${itens.length ? `<div class="enf-indice">${itens.map(({ p, x }) => `<span>Leito ${esc(p.leito || '-')} - ${esc(p.nome)} <small>(${esc(x.mod)})</small></span>`).join('')}</div>` : ''}</div>
+    ${itens.length ? itens.map(blocoPaciente).join('') : '<div class="card empty no-print">Nenhuma diálise prescrita para esta data neste hospital. Mude a data ou o hospital.</div>'}
+    <div class="muted tiny enf-rod">Gerado em ${fmtDH(new Date().toISOString())} por ${esc(perfil().nome || emailAtual())}. Documento de comunicação interna da equipe; não substitui a prescrição médica oficial.</div></div>`;
+  const ir = n => { st.dataAgenda = somaDias(d, n); render(); };
+  $('#dant', v).onclick = () => ir(-1); $('#dpro', v).onclick = () => ir(1);
+  $('#dag', v).onchange = e => { st.dataAgenda = e.target.value; render(); };
+  const dh = $('#dhoje', v); if (dh) dh.onclick = () => { st.dataAgenda = hojeISO(); render(); };
+  $('#enfmodo', v).onclick = () => { st.enfFolha = !folha; render(); };
+  $('#enfimp', v).onclick = () => { reg(`imprimiu o relatório de enfermagem (${fmtD(d)}, ${itens.length} pacientes)`); window.print(); };
 }
 
 // =====================================================================
